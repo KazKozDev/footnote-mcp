@@ -202,6 +202,7 @@ Every variable is optional. The free tier (Bing, DuckDuckGo, Brave, Wiby) answer
 | `FOOTNOTE_EMBED_MODEL` | Embedding model for `semantic: true` reranking | `bge-m3` |
 | `FOOTNOTE_EMBED_BACKEND` | `ollama` needs the daemon; `local` loads the same weights in-process (`requirements-embed.txt`) | `auto`: daemon if running, else in-process, else ranking is unchanged |
 | `FOOTNOTE_BROWSER_FALLBACK` | `0` disables Chromium browser fallback | Enabled |
+| `FOOTNOTE_TOOLS` | Comma-separated tools to expose (e.g. `web_search,web_read`), so a small model sees a short tool list | All tools |
 | `FOOTNOTE_SEARCH_CACHE_TTL` | Search cache TTL in seconds (`0` disables) | `86400` |
 | `FOOTNOTE_PROXIES` | Comma-separated proxy URLs for requests | Direct connections |
 | `FOOTNOTE_SCRAPE_API` | Hosted scraper fallback (`firecrawl` or `scrapingbee`) with key | Browser tier is last fallback |
