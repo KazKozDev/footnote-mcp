@@ -9,6 +9,7 @@ Usage:
 import argparse
 import asyncio
 import json
+import os
 import sys
 from copy import deepcopy
 
@@ -191,8 +192,22 @@ BROWSER_TOOLS: dict[str, ToolSpec] = {
 
 # ── Tool definitions ──
 
+def _enabled_tools() -> frozenset[str] | None:
+    """FOOTNOTE_TOOLS="web_search,web_read" exposes only those tools; unset or empty means all.
+
+    Lets a small local model see a short tool list instead of every footnote tool."""
+    raw = os.environ.get("FOOTNOTE_TOOLS", "")
+    names = frozenset(name.strip() for name in raw.split(",") if name.strip())
+    return names or None
+
+
 @server.list_tools()
 async def list_tools() -> list[Tool]:
+    enabled = _enabled_tools()
+    return [tool for tool in _all_tools() if enabled is None or tool.name in enabled]
+
+
+def _all_tools() -> list[Tool]:
     return [
         Tool(
             name="web_search",
@@ -804,6 +819,10 @@ async def list_tools() -> list[Tool]:
 
 @server.call_tool()
 async def call_tool(name: str, arguments: dict) -> list[TextContent]:
+    enabled = _enabled_tools()
+    if enabled is not None and name not in enabled:
+        error = {"error": f"Tool '{name}' is not enabled (FOOTNOTE_TOOLS)"}
+        return [TextContent(type="text", text=json.dumps(error, ensure_ascii=False))]
     try:
         if name in SYNC_TOOLS:
             func_name, required, defaults = SYNC_TOOLS[name]

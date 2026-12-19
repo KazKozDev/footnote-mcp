@@ -211,3 +211,27 @@ def test_call_tool_handles_unknown_and_exceptions(monkeypatch):
         assert result == {"error": "network exploded"}
 
     asyncio.run(run_error())
+
+
+def test_list_tools_honours_footnote_tools_allowlist(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_TOOLS", "web_search, web_read")
+
+    names = {tool.name for tool in asyncio.run(server_module.list_tools())}
+
+    assert names == {"web_search", "web_read"}
+
+
+def test_list_tools_exposes_everything_without_allowlist(monkeypatch):
+    monkeypatch.delenv("FOOTNOTE_TOOLS", raising=False)
+
+    names = {tool.name for tool in asyncio.run(server_module.list_tools())}
+
+    assert {"web_search", "web_read", "papers_search", "tool_promote"} <= names
+
+
+def test_call_tool_refuses_tool_outside_allowlist(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_TOOLS", "web_search")
+
+    result = _decode(asyncio.run(server_module.call_tool("papers_search", {"query": "x"})))
+
+    assert "not enabled" in result["error"]
