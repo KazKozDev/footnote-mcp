@@ -18,6 +18,7 @@ from footnote_mcp.infrastructure.rate_limit import (
     retry_after_seconds,
 )
 from footnote_mcp.infrastructure.tls import CA_VERIFY
+from footnote_mcp.infrastructure.url_guard import check_connected_ip, check_url, private_network_blocked
 
 
 def _imp():
@@ -64,6 +65,8 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
     ``proxies`` (optional) routes the request through a proxy, e.g.
     ``{"http": "http://host:port", "https": "http://host:port"}``.
     """
+    check_url(url)
+    guarded = private_network_blocked()
     headers = _headers(lang)
     if extra_headers:
         headers.update({str(k): str(v) for k, v in extra_headers.items()})
@@ -81,7 +84,8 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
                 cookies=cookies,
                 impersonate=_imp(),
                 timeout=timeout,
-                allow_redirects=True,
+                # "safe" makes curl refuse redirects to internal addresses.
+                allow_redirects="safe" if guarded else True,
                 proxies=proxies,
                 verify=CA_VERIFY,
             )
@@ -92,6 +96,9 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
                 continue
             BREAKER.record_failure(domain)
             raise last_err
+
+        if guarded and not proxies:  # through a proxy this would be the proxy's address
+            check_connected_ip(resp.primary_ip)
 
         if resp.status_code not in RETRY_STATUSES:
             if resp.status_code < 400:

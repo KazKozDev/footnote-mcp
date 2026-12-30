@@ -22,6 +22,11 @@ The API key is required: a public, unauthenticated research and browser server w
 strangers consume its outbound traffic and call its tools. The service also validates its
 configured public host and browser `Origin` to protect the MCP endpoint from DNS rebinding.
 
+The hosted server refuses to fetch private, loopback and link-local addresses, including
+through redirects and in the browser tier. When `FOOTNOTE_PROXIES` is set, the proxy resolves
+hosts itself, so the address of the final connection cannot be checked: use a proxy that has no
+access to your internal network. `FOOTNOTE_BLOCK_PRIVATE_NETWORK=0` turns the protection off.
+
 Render Free is suitable for demos, not production: it sleeps after 15 minutes of inactivity,
 cold starts take about a minute, and both outbound bandwidth and instance hours are limited.
 The filesystem is ephemeral, so do not rely on the source cache or browser profile persisting

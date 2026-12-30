@@ -21,6 +21,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
+from footnote_mcp.infrastructure.url_guard import BLOCK_PRIVATE_ENV
 from footnote_mcp.server import create_server
 
 
@@ -154,6 +155,7 @@ async def healthz(_: Request) -> JSONResponse:
 def create_app(settings: HostedSettings | None = None) -> Starlette:
     """Build the authenticated ``/mcp`` ASGI application."""
     settings = settings or _hosted_settings()
+    os.environ.setdefault(BLOCK_PRIVATE_ENV, "1")
     app = create_server().streamable_http_app(
         json_response=True,
         transport_security=TransportSecuritySettings(

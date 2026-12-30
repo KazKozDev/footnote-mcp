@@ -41,6 +41,12 @@ from footnote_mcp.infrastructure.rate_limit import (
     reset_state as _reset_politeness_state,
 )
 from footnote_mcp.infrastructure.tls import CA_VERIFY
+from footnote_mcp.infrastructure.url_guard import (
+    BlockedURLError,
+    check_connected_ip,
+    check_url,
+    private_network_blocked,
+)
 
 _UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -154,6 +160,35 @@ class ProxyPool:
 
 # ── Headless browser renderer: one reused Chromium in a dedicated thread ────
 
+def _guard_request(route):
+    try:
+        check_url(route.request.url)
+    except BlockedURLError:
+        route.abort()
+    else:
+        route.continue_()
+
+
+def _guard_context(context):
+    """Block requests to non-public hosts; return the responses for a later IP check.
+
+    Routing does not see redirect hops, so the page is also rejected afterwards
+    if any response came from a non-public address.
+    """
+    responses: list = []
+    context.route("**/*", _guard_request)
+    context.route_web_socket("**/*", lambda ws: ws.close())
+    context.on("response", responses.append)
+    return responses
+
+
+def _check_responses(responses):
+    for response in responses:
+        server = response.server_addr()
+        if server:  # None when nothing was contacted, e.g. a cached response
+            check_connected_ip(server["ipAddress"])
+
+
 class BrowserRenderer:
     def __init__(self):
         self._lock = threading.Lock()
@@ -185,12 +220,18 @@ class BrowserRenderer:
                     if item is None:
                         break
                     url, lang, proxy, timeout, reply = item
+                    context = None
                     try:
+                        check_url(url)
+                        guarded = private_network_blocked()
                         ctx_args = {"locale": lang or "en", "user_agent": _UA}
                         if proxy:
                             ctx_args["proxy"] = {"server": proxy}
+                        if guarded:
+                            ctx_args["service_workers"] = "block"  # their requests bypass routing
                         context = browser.new_context(**ctx_args)
                         context.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined})")
+                        responses = _guard_context(context) if guarded else []
                         page = context.new_page()
                         page.goto(url, wait_until="domcontentloaded", timeout=int(timeout * 1000))
                         try:
@@ -198,10 +239,14 @@ class BrowserRenderer:
                         except Exception:
                             pass
                         html = page.content()
-                        context.close()
+                        if not proxy:  # through a proxy this would be the proxy's address
+                            _check_responses(responses)
                         reply.put((html, 200, None))
                     except Exception as exc:
                         reply.put((None, None, str(exc)))
+                    finally:
+                        if context:
+                            context.close()
         except Exception as exc:
             self._error = f"browser loop failed: {exc}"
             self._serve_errors()
@@ -337,6 +382,12 @@ def fetch(url, lang="en", http_fn=None, allow_browser=None, allow_proxy=None, al
     ``http_fn`` is the tier-1 HTTP fetcher (defaults to ``fetch.fetch_page``);
     injectable so callers/tests can supply their own.
     """
+    try:
+        check_url(url)
+    except BlockedURLError as exc:
+        # No tier may try it, the external API included.
+        return _result(url, url, None, None, None, [], blocked=True, error=str(exc))
+
     http_fn = http_fn or fetch_page
     domain = _domain(url)
     tiers: list[tuple] = []
