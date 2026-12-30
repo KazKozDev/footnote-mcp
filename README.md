@@ -140,6 +140,7 @@ Every variable is optional. These are the common ones; the rest are in [.env.exa
 |---|---|---|---|
 | `FOOTNOTE_TOOLS` | all 8 | no | Comma-separated list of tools to expose |
 | `FOOTNOTE_SEARXNG_URL` | unset | no | Adds your SearXNG instance to the free search |
+| `FOOTNOTE_EXA_SEARCH` | `0` | no | `1` asks Exa when free results are thin. No key or account; queries go to Exa under [its terms](https://exa.ai/terms) |
 | `TAVILY_API_KEY`, `BRAVE_API_KEY` | unset | no | Paid search, used when free results are thin |
 | `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` | unset | no | The same for Google; both are needed |
 | `OLLAMA_API_KEY` | unset | no | The same through Ollama's hosted search; needs an ollama.com account, not a local Ollama |

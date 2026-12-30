@@ -38,6 +38,11 @@
           "isSecret": true
         },
         {
+          "name": "FOOTNOTE_EXA_SEARCH",
+          "description": "Set to 1 to use Exa's keyless search when free results are thin.",
+          "isRequired": false
+        },
+        {
           "name": "OLLAMA_API_KEY",
           "description": "Ollama hosted web search, used when free results are thin.",
           "isRequired": false,

@@ -13,6 +13,7 @@ cross-provider merging; repeated URLs from the same provider do not receive an a
 | Brave | `BRAVE_API_KEY` | Independent web index. |
 | Google | `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` | Programmable Search (Custom Search JSON API). |
 | Ollama | `OLLAMA_API_KEY` | Hosted search on ollama.com, separate from a local Ollama. At most 10 results; no date filter, so it is skipped when `freshness` is set. |
+| Exa | `FOOTNOTE_EXA_SEARCH=1` | Keyless search through Exa's public MCP endpoint, with an unpublished rate limit. At most 10 results are requested; skipped when `freshness` is set. Queries go to Exa under [its terms](https://exa.ai/terms), which let it store them and use them to improve its products. |
 | Bing + DuckDuckGo + Brave | none | Default fallback; scraped, no key. |
 | Wiby | none | Public JSON endpoint; result metadata includes required Wiby attribution. |
 | Marginalia | none | Shared public API; result metadata preserves its `CC-BY-NC-SA 4.0` license. |
@@ -23,7 +24,7 @@ Under the default strategy, `auto` does **not** call every configured provider o
 The free tier runs first — Bing, DuckDuckGo, Brave and Wiby, plus a self-hosted SearXNG, which
 is keyed but unmetered. Only if that returns fewer than `FOOTNOTE_MIN_FREE_RESULTS` strong
 matches (default `3`) is a metered provider called, and then just one: Tavily, the Brave API,
-Google and Ollama take turns, so one quota is not drained while the others sit unused. If the chosen
+Google, Ollama and Exa take turns, so one quota is not drained while the others sit unused. If the chosen
 one answers empty, exactly one alternate is tried.
 
 | Variable | Default | Effect |
@@ -39,7 +40,7 @@ metered tier to fall back on when the free one comes up thin.
 Marginalia is excluded from `auto` because its shared public endpoint can be slow; use
 `provider="auto+marginalia"` to include it, or `provider="marginalia"` to isolate it. Force one
 isolated backend with the `provider` argument
-(`searxng`/`tavily`/`brave`/`google`/`ollama`/`wiby`/`marginalia`/`scrape`); forcing one whose key is
+(`searxng`/`tavily`/`brave`/`google`/`ollama`/`exa`/`wiby`/`marginalia`/`scrape`); forcing one whose key is
 missing returns nothing rather than falling back. Brave and DuckDuckGo enter a temporary
 cooldown after rate limiting; override the defaults with `FOOTNOTE_BRAVE_COOLDOWN_SECONDS` and
 `FOOTNOTE_DDG_COOLDOWN_SECONDS`.

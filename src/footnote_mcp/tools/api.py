@@ -17,7 +17,7 @@ Positive = Annotated[int, Field(ge=1)]
 Provider = Annotated[
     str,
     Field(
-        description="auto, or one search provider: searxng, tavily, brave, google, ollama, wiby, marginalia or scrape."
+        description="auto, or one search provider: searxng, tavily, brave, google, ollama, exa, wiby, marginalia or scrape."
     ),
 ]
 Url = Annotated[str, Field(description="Public http or https URL.")]

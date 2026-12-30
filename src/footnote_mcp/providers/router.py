@@ -24,6 +24,7 @@ from footnote_mcp.providers.common import (
 )
 from footnote_mcp.providers.discovery import search_marginalia, search_wiby
 from footnote_mcp.providers.duckduckgo import search_ddg
+from footnote_mcp.providers.exa import exa_enabled, search_exa
 from footnote_mcp.providers.merge import _merge_engine_results, _normalize_url
 
 
@@ -34,8 +35,20 @@ def _direct_providers():
         "brave": search_brave,
         "google": search_google,
         "ollama": search_ollama,
+        "exa": search_exa,
         "wiby": search_wiby,
         "marginalia": search_marginalia,
+    }
+
+
+def _configured_metered():
+    """Which quota-limited providers the user has switched on."""
+    return {
+        "tavily": bool(os.getenv("TAVILY_API_KEY")),
+        "brave": bool(os.getenv("BRAVE_API_KEY")),
+        "google": bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GOOGLE_CSE_ID")),
+        "ollama": bool(os.getenv("OLLAMA_API_KEY")),
+        "exa": exa_enabled(),
     }
 
 
@@ -49,36 +62,23 @@ def _provider_order(provider):
     public endpoint can be too slow for the default latency-sensitive path.
     """
     provider = (provider or "auto").lower()
-    keyed = {
-        "searxng": bool(_searxng_url()),
-        "tavily": bool(os.getenv("TAVILY_API_KEY")),
-        "brave": bool(os.getenv("BRAVE_API_KEY")),
-        "google": bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GOOGLE_CSE_ID")),
-        "ollama": bool(os.getenv("OLLAMA_API_KEY")),
-    }
     if provider in _direct_providers():
         return [provider]
     if provider == "scrape":
         return []
-    return [name for name in ("searxng", "tavily", "brave", "google", "ollama") if keyed[name]]
+    configured = {"searxng": bool(_searxng_url()), **_configured_metered()}
+    return [name for name, enabled in configured.items() if enabled]
 
 
 # Providers with a per-account quota or bill. A metered quota is a finite resource shared by every
 # question, so calls rotate through them instead of draining the first one listed.
-_METERED_PROVIDERS = ("tavily", "brave", "google", "ollama")
 _metered_cursor = 0
 _metered_cursor_lock = threading.Lock()
 
 
 def _metered_pool():
     """Configured metered providers that are not currently resting."""
-    keyed = {
-        "tavily": bool(os.getenv("TAVILY_API_KEY")),
-        "brave": bool(os.getenv("BRAVE_API_KEY")),
-        "google": bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GOOGLE_CSE_ID")),
-        "ollama": bool(os.getenv("OLLAMA_API_KEY")),
-    }
-    return [name for name in _METERED_PROVIDERS if keyed[name] and not _provider_on_cooldown(name)]
+    return [name for name, enabled in _configured_metered().items() if enabled and not _provider_on_cooldown(name)]
 
 
 def _next_metered_provider(skip=()):

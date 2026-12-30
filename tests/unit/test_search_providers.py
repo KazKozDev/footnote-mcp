@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from footnote_mcp.providers import api, bing, common, discovery, duckduckgo, merge
+from footnote_mcp.providers import api, bing, common, discovery, duckduckgo, exa, merge
 from footnote_mcp.providers import router as search
 
 
 class FakeResp:
-    def __init__(self, status_code=200, payload=None, headers=None):
+    def __init__(self, status_code=200, payload=None, headers=None, content=b""):
+        self.content = content
         self.status_code = status_code
         self._payload = payload or {}
         self.headers = headers or {}
@@ -27,6 +30,7 @@ def clear_keys(monkeypatch):
         "GOOGLE_API_KEY",
         "GOOGLE_CSE_ID",
         "OLLAMA_API_KEY",
+        "FOOTNOTE_EXA_SEARCH",
     ):
         monkeypatch.delenv(var, raising=False)
 
@@ -107,6 +111,38 @@ def test_search_ollama_parses_and_respects_api_limits(monkeypatch):
     assert out[0]["engines"] == ["ollama"]
     assert len(out[0]["snippet"]) <= 500
     assert search._provider_order("auto") == ["ollama"]
+
+
+_EXA_TEXT = (
+    "Title: First\nURL: https://a.com/x\nPublished: N/A\nAuthor: N/A\nHighlights:\nsome\n\n---\n\ntext\n\n---\n\n"
+    "Title: N/A\nURL: https://b.com\nPublished: N/A\nAuthor: N/A\nHighlights:\nother"
+)
+
+
+def _exa_reply(result):
+    body = f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'id': 1, 'result': result})}\n\n"
+    return FakeResp(200, content=body.encode())
+
+
+def test_search_exa_parses_results_when_enabled(monkeypatch):
+    monkeypatch.setattr(exa.http, "post", lambda *a, **k: _exa_reply({"content": [{"type": "text", "text": _EXA_TEXT}]}))
+    assert search.search_exa("q") == []  # off by default
+
+    monkeypatch.setenv("FOOTNOTE_EXA_SEARCH", "1")
+    out = search.search_exa("q")
+
+    assert [(r["title"], r["url"], r["snippet"]) for r in out] == [
+        ("First", "https://a.com/x", "some --- text ---"), ("", "https://b.com", "other"),
+    ]
+    assert search._provider_order("auto") == ["exa"]
+
+
+def test_search_exa_reports_tool_errors(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_EXA_SEARCH", "1")
+    failed = {"isError": True, "content": [{"type": "text", "text": "limit reached"}]}
+    monkeypatch.setattr(exa.http, "post", lambda *a, **k: _exa_reply(failed))
+    with pytest.raises(RuntimeError, match="limit reached"):
+        search.search_exa("q")
 
 
 def test_search_ollama_skips_time_boxed_queries(monkeypatch):
