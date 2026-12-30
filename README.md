@@ -5,7 +5,7 @@ Let your AI assistant search the web, read the sources, and check each claim aga
 A search tool hands the model snippets. Footnote fetches the page itself, and flags a claim whose numbers are not in the source.
 
 ```bash
-pip install "footnote-mcp @ git+https://github.com/KazKozDev/footnote-mcp.git"
+pip install footnote-mcp
 ```
 
 <video src="https://github.com/user-attachments/assets/47f66267-0210-47a7-8c21-12a889aeebb0" controls muted playsinline width="820">
@@ -23,7 +23,7 @@ Core features need no API keys · 8 read-only tools · Works with any MCP client
 You need Python 3.11 or newer. No account or API key.
 
 ```bash
-pip install "footnote-mcp @ git+https://github.com/KazKozDev/footnote-mcp.git"
+pip install footnote-mcp
 python -m playwright install chromium
 ```
 
@@ -46,6 +46,12 @@ The assistant calls `verify_claim`, which catches the wrong number (trimmed):
 ```
 
 If the client cannot find the command, replace `footnote-mcp` with the full path printed by `which footnote-mcp` (`where footnote-mcp` on Windows).
+
+With [uv](https://docs.astral.sh/uv/) you can skip the pip step. Run `uvx --from footnote-mcp playwright install chromium` once and use this config:
+
+```json
+{"mcpServers": {"footnote": {"command": "uvx", "args": ["footnote-mcp"]}}}
+```
 
 ## Check a claim against its source
 
@@ -144,21 +150,7 @@ Every variable is optional. These are the common ones; the rest are in [.env.exa
 - **`web_read` returns at most 12,000 characters.** `text_length` gives the full size.
 
 <details>
-<summary>Docker, hosted server, development, upgrading</summary>
-
-### Docker
-
-The image includes Chromium and Tesseract. Build it from the repository:
-
-```bash
-git clone https://github.com/KazKozDev/footnote-mcp.git
-cd footnote-mcp
-docker build -t footnote-mcp .
-```
-
-```json
-{"mcpServers": {"footnote": {"command": "docker", "args": ["run", "-i", "--rm", "footnote-mcp"]}}}
-```
+<summary>Hosted server, development, model extras, upgrading</summary>
 
 ### Hosted server
 
@@ -180,7 +172,7 @@ The tests need no network or keys.
 
 ### Model extras
 
-`pip install -e ".[embed]"` runs the semantic reranking model in-process, without Ollama. `pip install -e ".[nli]"` adds the `local_nli` judge, which also needs `FOOTNOTE_NLI_MODEL`.
+`pip install 'footnote-mcp[embed]'` runs the semantic reranking model in-process, without Ollama. `pip install 'footnote-mcp[nli]'` adds the `local_nli` judge, which also needs `FOOTNOTE_NLI_MODEL`.
 
 ### Upgrading from 0.2.x
 
@@ -192,7 +184,7 @@ Version 0.3.0 has new tool names and needs Python 3.11. The old-to-new table is 
 
 <div align="center">
 
-![macOS](https://img.shields.io/badge/macOS-333?style=flat-square&logo=apple&logoColor=fff) ![Linux](https://img.shields.io/badge/Linux-333?style=flat-square&logo=linux&logoColor=fff) ![Windows](https://img.shields.io/badge/Windows-333?style=flat-square&logo=windows&logoColor=fff) [![tests](https://img.shields.io/github/actions/workflow/status/KazKozDev/footnote-mcp/tests.yml?style=flat-square&label=tests)](https://github.com/KazKozDev/footnote-mcp/actions/workflows/tests.yml) [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/pyproject.toml) [![MIT license](https://img.shields.io/badge/license-MIT-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE)
+![macOS](https://img.shields.io/badge/macOS-333?style=flat-square&logo=apple&logoColor=fff) ![Linux](https://img.shields.io/badge/Linux-333?style=flat-square&logo=linux&logoColor=fff) ![Windows](https://img.shields.io/badge/Windows-333?style=flat-square&logo=windows&logoColor=fff) [![tests](https://img.shields.io/github/actions/workflow/status/KazKozDev/footnote-mcp/tests.yml?style=flat-square&label=tests)](https://github.com/KazKozDev/footnote-mcp/actions/workflows/tests.yml) [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/pyproject.toml) [![PyPI](https://img.shields.io/pypi/v/footnote-mcp?style=flat-square&color=333)](https://pypi.org/project/footnote-mcp/) [![MIT license](https://img.shields.io/badge/license-MIT-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE)
 
 [Issues](https://github.com/KazKozDev/footnote-mcp/issues) · [CONTRIBUTING](https://github.com/KazKozDev/footnote-mcp/blob/main/CONTRIBUTING.md) · [SECURITY](https://github.com/KazKozDev/footnote-mcp/blob/main/SECURITY.md) · [LICENSE](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE) · [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md) · [Benchmarks](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md) · [LinkedIn](https://www.linkedin.com/in/kazkozdev/)
 

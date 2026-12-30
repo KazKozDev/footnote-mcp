@@ -87,7 +87,7 @@ The weights are the same either way; only the runtime differs. `FOOTNOTE_EMBED_B
 talks to a running daemon, which costs nothing extra where one is already installed.
 `local` loads `BAAI/bge-m3` through transformers inside the server process — install
 `pip install 'footnote-mcp[embed]'` first. That path needs no daemon, which makes it the only one that
-works in the Docker image or on a hosted instance. `auto` (the default) tries the daemon and
+works on a hosted instance. `auto` (the default) tries the daemon and
 falls back to in-process. Model name: `FOOTNOTE_EMBED_MODEL` (default `bge-m3`, mapped to
 `BAAI/bge-m3` for the in-process backend).
 

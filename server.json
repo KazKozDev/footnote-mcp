@@ -18,13 +18,6 @@
       "transport": {
         "type": "stdio"
       }
-    },
-    {
-      "registryType": "oci",
-      "identifier": "ghcr.io/kazkozdev/footnote-mcp:0.3.0",
-      "transport": {
-        "type": "stdio"
-      }
     }
   ]
 }

@@ -47,7 +47,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `pip show footnote-mcp`, or the image tag if you use Docker.
+      description: Output of `pip show footnote-mcp`.
     validations:
       required: true
 
@@ -57,7 +57,6 @@ body:
       label: How do you run it
       options:
         - stdio through an MCP client
-        - Docker
         - Hosted HTTP endpoint
         - From source
     validations:

@@ -19,19 +19,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Wait for release artifacts
+      - name: Wait for the PyPI release
         env:
           VERSION: ${{ github.ref_name }}
         run: |
           VERSION="${VERSION#v}"
           for _ in $(seq 1 60); do
-            if curl --fail --silent "https://pypi.org/pypi/footnote-mcp/${VERSION}/json" >/dev/null \
-              && docker manifest inspect "ghcr.io/kazkozdev/footnote-mcp:${VERSION}" >/dev/null 2>&1; then
+            if curl --fail --silent "https://pypi.org/pypi/footnote-mcp/${VERSION}/json" >/dev/null; then
               exit 0
             fi
             sleep 15
           done
-          echo "Timed out waiting for PyPI and GHCR artifacts for ${VERSION}" >&2
+          echo "Timed out waiting for PyPI release ${VERSION}" >&2
           exit 1
 
       - name: Install MCP publisher
