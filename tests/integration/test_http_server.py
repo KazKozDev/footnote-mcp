@@ -88,7 +88,7 @@ def test_mcp_endpoint_completes_initialize_handshake():
         )
     assert response.status_code == 200
     assert response.headers["mcp-session-id"]
-    assert '"serverInfo":{"name":"footnote"' in response.text
+    assert response.json()["result"]["serverInfo"]["name"] == "footnote"
 
 
 def test_http_structured_result_and_failure():

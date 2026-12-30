@@ -2,12 +2,12 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.KazKozDev/footnote-mcp",
   "description": "MCP server for web research with verifiable citations",
-  "title": "footnote-mcp",
+  "title": "Footnote",
   "version": "0.3.0",
   "repository": {
     "url": "https://github.com/KazKozDev/footnote-mcp",
     "source": "github",
-    "id": "959200000"
+    "id": "1297701666"
   },
   "websiteUrl": "https://github.com/KazKozDev/footnote-mcp",
   "packages": [
@@ -17,7 +17,60 @@
       "version": "0.3.0",
       "transport": {
         "type": "stdio"
-      }
+      },
+      "runtimeHint": "uvx",
+      "environmentVariables": [
+        {
+          "name": "FOOTNOTE_TOOLS",
+          "description": "Comma-separated list of tools to expose. All eight by default.",
+          "isRequired": false
+        },
+        {
+          "name": "TAVILY_API_KEY",
+          "description": "Tavily search, used when free results are thin.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "BRAVE_API_KEY",
+          "description": "Brave Search API, used when free results are thin.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "GOOGLE_API_KEY",
+          "description": "Google Programmable Search, together with GOOGLE_CSE_ID.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "GOOGLE_CSE_ID",
+          "description": "Google Programmable Search engine ID.",
+          "isRequired": false
+        },
+        {
+          "name": "GITHUB_TOKEN",
+          "description": "Higher rate limits for GitHub search.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "FOOTNOTE_SEARXNG_URL",
+          "description": "Your SearXNG instance, added to the free search.",
+          "isRequired": false
+        },
+        {
+          "name": "FOOTNOTE_RESEARCH_MODEL",
+          "description": "Ollama model for web_deep_search.",
+          "isRequired": false
+        },
+        {
+          "name": "FOOTNOTE_BLOCK_PRIVATE_NETWORK",
+          "description": "Set to 1 to refuse private and local addresses.",
+          "isRequired": false,
+          "default": "0"
+        }
+      ]
     }
   ]
 }

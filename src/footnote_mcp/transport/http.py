@@ -65,7 +65,7 @@ def _hosted_settings() -> HostedSettings:
         raise RuntimeError("Set FOOTNOTE_MCP_API_KEY or FOOTNOTE_MCP_API_KEYS for the HTTP server")
     if not public_url:
         raise RuntimeError(
-            "FOOTNOTE_MCP_PUBLIC_URL must be set, for example https://footnote-mcp.onrender.com"
+            "FOOTNOTE_MCP_PUBLIC_URL must be set, for example https://footnote.example.com"
         )
 
     parsed = urlsplit(public_url)
@@ -77,7 +77,7 @@ def _hosted_settings() -> HostedSettings:
         or parsed.fragment
     ):
         raise RuntimeError(
-            "FOOTNOTE_MCP_PUBLIC_URL must be an origin, for example https://footnote-mcp.onrender.com"
+            "FOOTNOTE_MCP_PUBLIC_URL must be an origin, for example https://footnote.example.com"
         )
     return HostedSettings(
         api_keys=api_keys,
@@ -158,6 +158,7 @@ def create_app(settings: HostedSettings | None = None) -> Starlette:
     os.environ.setdefault(BLOCK_PRIVATE_ENV, "1")
     app = create_server().streamable_http_app(
         json_response=True,
+        json_cancel_on_disconnect=True,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
             allowed_hosts=[settings.allowed_host],

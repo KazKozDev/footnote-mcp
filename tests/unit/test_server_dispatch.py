@@ -23,6 +23,8 @@ def test_catalog_matches_protocol():
         assert tool.annotations and tool.annotations.read_only_hint
         assert tool.input_schema["required"]
         assert tool.output_schema and tool.output_schema["required"]
+        assert tool.title and tool.description
+        assert all(p.get("description") for p in tool.input_schema["properties"].values()), tool.name
 
 
 def test_allowlist_filters_calls_and_listing(monkeypatch):
