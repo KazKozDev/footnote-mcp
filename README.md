@@ -4,8 +4,8 @@ Let your AI assistant search the web, read the sources, and check each claim aga
 
 A search tool hands the model snippets. Footnote fetches the page itself, and flags a claim whose numbers are not in the source.
 
-```bash
-pip install footnote-mcp
+```json
+{"mcpServers": {"footnote": {"command": "uvx", "args": ["footnote-mcp"]}}}
 ```
 
 <video src="https://github.com/user-attachments/assets/47f66267-0210-47a7-8c21-12a889aeebb0" controls muted playsinline width="820">
@@ -20,20 +20,21 @@ Core features need no API keys · 8 read-only tools · Works with any MCP client
 
 ## Quick start
 
-You need Python 3.11 or newer. No account or API key.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/). No account or API key.
+
+Install the browser used for pages that need JavaScript:
 
 ```bash
-pip install footnote-mcp
-python -m playwright install chromium
+uvx --from footnote-mcp playwright install chromium
 ```
 
-Add the server to your client's MCP config, or use [Add to Cursor](https://cursor.com/install-mcp?name=footnote&config=eyJjb21tYW5kIjoiZm9vdG5vdGUtbWNwIn0%3D):
+Add the server to your client's MCP config, or use [Add to Cursor](https://cursor.com/install-mcp?name=footnote&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJmb290bm90ZS1tY3AiXX0%3D):
 
 ```json
-{"mcpServers": {"footnote": {"command": "footnote-mcp"}}}
+{"mcpServers": {"footnote": {"command": "uvx", "args": ["footnote-mcp"]}}}
 ```
 
-In Claude Code, run `claude mcp add footnote -- footnote-mcp`.
+In Claude Code, run `claude mcp add footnote -- uvx footnote-mcp`.
 
 Restart the client and ask:
 
@@ -45,12 +46,13 @@ The assistant calls `verify_claim`, which catches the wrong number (trimmed):
 {"status": "unsupported", "reason": "numbers missing from source: ['82.4']", "needs_review": true}
 ```
 
-If the client cannot find the command, replace `footnote-mcp` with the full path printed by `which footnote-mcp` (`where footnote-mcp` on Windows).
+If the client cannot find `uvx`, use the full path printed by `which uvx` (`where uvx` on Windows).
 
-With [uv](https://docs.astral.sh/uv/) you can skip the pip step. Run `uvx --from footnote-mcp playwright install chromium` once and use this config:
+Without uv, use Python 3.11 or newer and pip, then set `"command": "footnote-mcp"` with no `args`:
 
-```json
-{"mcpServers": {"footnote": {"command": "uvx", "args": ["footnote-mcp"]}}}
+```bash
+pip install footnote-mcp
+python -m playwright install chromium
 ```
 
 ## Check a claim against its source
