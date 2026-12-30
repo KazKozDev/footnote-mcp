@@ -4,7 +4,9 @@ from urllib.parse import urlencode, urlparse
 
 from bs4 import BeautifulSoup
 
+from footnote_mcp.infrastructure import browser as scraper
 from footnote_mcp.infrastructure.logging import log
+from footnote_mcp.providers import common
 from footnote_mcp.providers.common import (
     _cached_search,
     _prepare_source_results,
@@ -13,6 +15,43 @@ from footnote_mcp.providers.common import (
     _start_provider_cooldown,
 )
 from footnote_mcp.providers.merge import _normalize_url
+
+_BRAVE_HOST = "https://search.brave.com"
+
+
+def _resolve_brave_link(href, lang="en"):
+    """Return the destination URL for a Brave result anchor.
+
+    Brave wraps result links as ``/go/v1/<token>``; the interstitial page at that
+    path names the destination in its "Continue to this site" anchor. Direct
+    http(s) links are returned unchanged.
+    """
+    href = str(href or "").strip()
+    if href.startswith("http"):
+        return href
+    if not href.startswith("/go/v1/"):
+        return None
+    try:
+        resp = common._get(
+            _BRAVE_HOST + href,
+            lang,
+            extra_headers={"Referer": _BRAVE_HOST + "/"},
+            max_retries=0,
+            timeout=10,
+        )
+    except Exception as exc:
+        log.debug("[BRAVE] redirect probe failed: %s", exc)
+        return None
+    if getattr(resp, "status_code", None) != 200:
+        return None
+    soup = BeautifulSoup(resp.text, "html.parser")
+    for anchor in (soup.select_one("a.destination[href]"), soup.select_one("a[href^='http']")):
+        if not anchor:
+            continue
+        target = str(anchor.get("href", "")).strip()
+        if target.startswith("http") and not (urlparse(target).hostname or "").endswith("brave.com"):
+            return target
+    return None
 
 
 @_cached_search("brave")
@@ -53,17 +92,9 @@ def search_brave_scrape(query, num=None, lang="en", debug=False):
     seen = set()
 
     for block in blocks:
-        a = block.select_one("a[href^='http']")
+        a = block.select_one("a[href]")
         if not a:
             continue
-        link = str(a.get("href", ""))
-        host = urlparse(link).hostname or ""
-        if not link.startswith("http") or host.endswith("brave.com"):
-            continue
-        norm = _normalize_url(link)
-        if norm in seen:
-            continue
-        seen.add(norm)
 
         title_el = (block.select_one(".title")
                     or block.select_one("div[class*='title']")
@@ -71,6 +102,17 @@ def search_brave_scrape(query, num=None, lang="en", debug=False):
         title = title_el.get_text(" ", strip=True)
         if not title:
             continue
+
+        link = _resolve_brave_link(str(a.get("href", "")), lang)
+        if not link:
+            continue
+        host = urlparse(link).hostname or ""
+        if not link.startswith("http") or host.endswith("brave.com"):
+            continue
+        norm = _normalize_url(link)
+        if norm in seen:
+            continue
+        seen.add(norm)
 
         desc_el = (block.select_one(".generic-snippet .content")
                    or block.select_one(".snippet-description")
@@ -87,9 +129,9 @@ def search_brave_scrape(query, num=None, lang="en", debug=False):
     results = _prepare_source_results(query, results, "brave")
 
     if not results and not had_parsed_results:
-        low = html.lower()
-        if any(word in low for word in ("captcha", "unusual traffic", "challenge")):
-            log.warning("[BRAVE] Blocked by anti-bot challenge for query %r", query)
+        blocked, reason = scraper.detect_block(200, html)
+        if blocked:
+            log.warning("[BRAVE] Blocked by anti-bot challenge for query %r (%s)", query, reason)
         else:
             log.warning("[BRAVE] Parser returned 0 results for query %r; search markup may have changed", query)
 

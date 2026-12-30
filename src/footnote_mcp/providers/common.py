@@ -374,8 +374,14 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
         return None, None
 
     if resp.status_code == 200:
-        return resp.text, None
-    if resp.status_code not in (202, 429):
+        blocked, reason = scraper.detect_block(200, resp.text)
+        if not blocked:
+            return resp.text, None
+        # Some engines answer a bot check with HTTP 200 and a challenge page
+        # instead of 429/202. Treat it as a refusal so the proxy, browser and
+        # cooldown tiers still see it.
+        log.debug("[%s] HTTP 200 body looks blocked (%s)", engine.upper(), reason)
+    elif resp.status_code not in (202, 429):
         log.warning("[%s] HTTP %s", engine.upper(), resp.status_code)
         return None, None
 
@@ -395,12 +401,12 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
                 scraper._PROXIES.report(proxy, ok=False)
                 log.debug("[%s] proxy attempt failed: %s", engine.upper(), exc)
             else:
-                ok = retry.status_code == 200
+                ok = retry.status_code == 200 and not scraper.detect_block(200, retry.text)[0]
                 scraper._PROXIES.report(proxy, ok=ok)
                 if ok:
                     log.debug("[%s] answered through a proxy after HTTP %s", engine.upper(), refusal.status_code)
                     return retry.text, None
-                refusal = retry if retry.status_code in (202, 429) else refusal
+                refusal = retry if retry.status_code in (202, 429) or retry.status_code == 200 else refusal
 
     # tier 3: a real browser, for the engines that serve one a real page.
     if engine.split("/")[0] in _BROWSER_TIER_ENGINES and scraper._browser_enabled(None):

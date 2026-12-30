@@ -223,6 +223,76 @@ def test_search_brave_scrape_parses(monkeypatch):
     assert out[0]["snippet"] == "Desc A"
 
 
+def test_search_brave_scrape_resolves_cloaked_links(monkeypatch):
+    """Brave now serves /go/v1/<token> anchors; the interstitial names the target."""
+    cloaked = """
+    <div id="results">
+      <div class="snippet" data-type="web">
+        <a href="/go/v1/TOKEN123">
+          <cite class="snippet-url">https://example.com</cite>
+          <div class="title search-snippet-title">Cloaked title</div>
+        </a>
+        <div class="snippet-description">Cloaked desc</div>
+      </div>
+    </div>
+    """
+    interstitial = (
+        '<html><body><a class="destination" href="https://example.com/article">'
+        "https://example.com/article</a></body></html>"
+    )
+    seen = []
+
+    def fake_get(url, *args, **kwargs):
+        seen.append(url)
+        if "/go/v1/" in url:
+            return FakeHtmlResp(interstitial)
+        return FakeHtmlResp(cloaked)
+
+    monkeypatch.setattr(common, "_get", fake_get)
+    out = search.search_brave_scrape("q", num=10)
+    assert out == [{"title": "Cloaked title", "url": "https://example.com/article", "snippet": "Cloaked desc"}]
+    assert seen == [
+        "https://search.brave.com/search?q=q&source=web&spellcheck=0",
+        "https://search.brave.com/go/v1/TOKEN123",
+    ]
+
+
+def test_search_brave_scrape_does_not_call_captcha_string_a_block(monkeypatch, caplog):
+    """Brave's own bundle contains the word 'captcha'; that is not a challenge page."""
+    page = "<html><head><script>var labels={'Switch to traditional captcha':'x'}</script></head><body></body></html>"
+    monkeypatch.setattr(common, "_get", lambda *a, **k: FakeHtmlResp(page))
+    with caplog.at_level("WARNING"):
+        assert search.search_brave_scrape("q", num=10) == []
+    assert "Blocked by anti-bot challenge" not in caplog.text
+
+
+def test_search_http_200_challenge_is_treated_as_a_refusal(monkeypatch):
+    challenge = "<html><body><h1>Verify you are human</h1></body></html>"
+    monkeypatch.setenv("FOOTNOTE_BING_COOLDOWN_SECONDS", "10")
+    monkeypatch.setattr(common, "_get", lambda *a, **k: FakeHtmlResp(challenge, 200))
+    assert search.search_bing("python programming language") == []
+    assert common._provider_on_cooldown("bing")
+
+
+def test_search_200_challenge_escalates_to_the_browser_tier(monkeypatch):
+    from footnote_mcp.infrastructure import browser as scraper
+
+    monkeypatch.setenv("FOOTNOTE_BROWSER_FALLBACK", "1")
+    attempts = []
+    monkeypatch.setattr(
+        common, "_get",
+        lambda *a, **k: (attempts.append("http"), FakeHtmlResp("<html><body>Verify you are human</body></html>", 200))[1],
+    )
+    monkeypatch.setattr(
+        scraper._RENDERER, "render",
+        lambda url, lang="en", proxy=None, timeout=None: (
+            attempts.append("browser"), ('<li class="b_algo">x</li>' * 200, 200, None)
+        )[1],
+    )
+    search.search_bing("browser please", num=3)
+    assert attempts == ["http", "browser"]
+
+
 def test_search_brave_scrape_handles_http_error(monkeypatch):
     monkeypatch.setattr(common, "_get", lambda *a, **k: FakeHtmlResp("", 429))
     assert search.search_brave_scrape("q") == []
