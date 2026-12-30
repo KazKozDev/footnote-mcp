@@ -38,6 +38,12 @@
           "isSecret": true
         },
         {
+          "name": "OLLAMA_API_KEY",
+          "description": "Ollama hosted web search, used when free results are thin.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
           "name": "GOOGLE_API_KEY",
           "description": "Google Programmable Search, together with GOOGLE_CSE_ID.",
           "isRequired": false,

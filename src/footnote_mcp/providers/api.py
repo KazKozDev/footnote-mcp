@@ -12,6 +12,9 @@ from footnote_mcp.providers.common import (
     _start_provider_cooldown,
 )
 
+_OLLAMA_MAX_RESULTS = 10
+_OLLAMA_SNIPPET_CHARS = 500
+
 
 def _normalize_api(items, engine):
     """Map provider results into the merged search shape, scored by rank."""
@@ -124,6 +127,39 @@ def search_google(query, num=10, lang="en", freshness=""):
     results = resp.json().get("items", []) or []
     items = [{"title": r.get("title", ""), "url": r.get("link", ""), "snippet": r.get("snippet", "")} for r in results]
     return _prepare_source_results(query, _normalize_api(items, "google"), "google")
+
+
+def search_ollama(query, num=10, lang="en", freshness=""):
+    """Search through Ollama's hosted API, which is separate from a local daemon."""
+    key = os.getenv("OLLAMA_API_KEY")
+    if not key:
+        return []
+    if _provider_on_cooldown("ollama"):
+        return []
+    if _freshness_window(freshness):
+        # The API has no date filter, and undated results must not pass for recent ones.
+        return []
+    resp = http.post(
+        "https://ollama.com/api/web_search",
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json={"query": query, "max_results": max(1, min(num, _OLLAMA_MAX_RESULTS))},
+        timeout=20,
+        verify=CA_VERIFY,
+    )
+    if resp.status_code != 200:
+        if resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("ollama", resp)
+        raise RuntimeError(f"ollama HTTP {resp.status_code}")
+    results = resp.json().get("results", []) or []
+    items = [
+        {
+            "title": r.get("title", ""),
+            "url": r.get("url", ""),
+            "snippet": (r.get("content") or "")[:_OLLAMA_SNIPPET_CHARS],
+        }
+        for r in results
+    ]
+    return _prepare_source_results(query, _normalize_api(items, "ollama"), "ollama")
 
 
 def _searxng_url() -> str:

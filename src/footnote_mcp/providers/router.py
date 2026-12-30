@@ -10,6 +10,7 @@ from footnote_mcp.providers.api import (
     _searxng_url,
     search_brave,
     search_google,
+    search_ollama,
     search_searxng,
     search_tavily,
 )
@@ -32,6 +33,7 @@ def _direct_providers():
         "tavily": search_tavily,
         "brave": search_brave,
         "google": search_google,
+        "ollama": search_ollama,
         "wiby": search_wiby,
         "marginalia": search_marginalia,
     }
@@ -52,17 +54,18 @@ def _provider_order(provider):
         "tavily": bool(os.getenv("TAVILY_API_KEY")),
         "brave": bool(os.getenv("BRAVE_API_KEY")),
         "google": bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GOOGLE_CSE_ID")),
+        "ollama": bool(os.getenv("OLLAMA_API_KEY")),
     }
     if provider in _direct_providers():
         return [provider]
     if provider == "scrape":
         return []
-    return [name for name in ("searxng", "tavily", "brave", "google") if keyed[name]]
+    return [name for name in ("searxng", "tavily", "brave", "google", "ollama") if keyed[name]]
 
 
-# Providers that bill per call. A metered quota is a finite resource shared by every
+# Providers with a per-account quota or bill. A metered quota is a finite resource shared by every
 # question, so calls rotate through them instead of draining the first one listed.
-_METERED_PROVIDERS = ("tavily", "brave", "google")
+_METERED_PROVIDERS = ("tavily", "brave", "google", "ollama")
 _metered_cursor = 0
 _metered_cursor_lock = threading.Lock()
 
@@ -73,6 +76,7 @@ def _metered_pool():
         "tavily": bool(os.getenv("TAVILY_API_KEY")),
         "brave": bool(os.getenv("BRAVE_API_KEY")),
         "google": bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GOOGLE_CSE_ID")),
+        "ollama": bool(os.getenv("OLLAMA_API_KEY")),
     }
     return [name for name in _METERED_PROVIDERS if keyed[name] and not _provider_on_cooldown(name)]
 

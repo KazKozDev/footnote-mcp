@@ -26,6 +26,7 @@ def clear_keys(monkeypatch):
         "BRAVE_API_KEY",
         "GOOGLE_API_KEY",
         "GOOGLE_CSE_ID",
+        "OLLAMA_API_KEY",
     ):
         monkeypatch.delenv(var, raising=False)
 
@@ -89,6 +90,31 @@ def test_search_google_parses(monkeypatch):
     assert out[0]["engines"] == ["google"]
 
 
+def test_search_ollama_parses_and_respects_api_limits(monkeypatch):
+    monkeypatch.setenv("OLLAMA_API_KEY", "k")
+    sent = {}
+
+    def fake_post(url, *, headers, json, **kwargs):
+        sent.update({"url": url, "auth": headers["Authorization"], **json})
+        return FakeResp(200, {"results": [{"title": "A", "url": "https://a.com", "content": "word " * 1000}]})
+
+    monkeypatch.setattr(api.http, "post", fake_post)
+    out = search.search_ollama("q", num=20)
+
+    assert sent == {
+        "url": "https://ollama.com/api/web_search", "auth": "Bearer k", "query": "q", "max_results": 10,
+    }
+    assert out[0]["engines"] == ["ollama"]
+    assert len(out[0]["snippet"]) <= 500
+    assert search._provider_order("auto") == ["ollama"]
+
+
+def test_search_ollama_skips_time_boxed_queries(monkeypatch):
+    monkeypatch.setenv("OLLAMA_API_KEY", "k")
+    monkeypatch.setattr(api.http, "post", lambda *a, **k: pytest.fail("no date filter to honour"))
+    assert search.search_ollama("q", freshness="week") == []
+
+
 def test_search_searxng_parses_zero_key_json(monkeypatch):
     monkeypatch.setenv("SEARXNG_URL", "http://searx.test/")
     payload = {"results": [{"title": "A", "url": "https://a.com", "content": "result text"}]}
@@ -106,6 +132,7 @@ def test_provider_without_key_returns_empty():
     assert search.search_tavily("q") == []
     assert search.search_brave("q") == []
     assert search.search_google("q") == []
+    assert search.search_ollama("q") == []
 
 
 def test_provider_http_error_raises(monkeypatch):
