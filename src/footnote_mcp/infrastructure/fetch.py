@@ -4,7 +4,6 @@ import os
 import random
 import time
 
-import certifi
 from curl_cffi import requests as http
 
 from footnote_mcp.infrastructure import http_cache
@@ -16,6 +15,7 @@ from footnote_mcp.infrastructure.rate_limit import (
     domain_of,
     retry_after_seconds,
 )
+from footnote_mcp.infrastructure.tls import CA_VERIFY
 
 
 def _imp():
@@ -78,7 +78,7 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
                 timeout=timeout,
                 allow_redirects=True,
                 proxies=proxies,
-                verify=certifi.where(),
+                verify=CA_VERIFY,
             )
         except Exception as exc:
             last_err = exc

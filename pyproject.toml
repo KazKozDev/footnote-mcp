@@ -83,6 +83,8 @@ filterwarnings = [
 [tool.pyright]
 include = ["src", "tests"]
 pythonVersion = "3.11"
+venvPath = "."
+venv = ".venv"
 
 [tool.ruff]
 target-version = "py311"

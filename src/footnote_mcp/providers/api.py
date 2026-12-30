@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import os
 
-import certifi
 from curl_cffi import requests as http
 
+from footnote_mcp.infrastructure.tls import CA_VERIFY
 from footnote_mcp.providers.common import _prepare_source_results
 
 
@@ -56,7 +56,7 @@ def search_tavily(query, num=10, lang="en", freshness=""):
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json=payload,
         timeout=20,
-        verify=certifi.where(),
+        verify=CA_VERIFY,
     )
     if resp.status_code != 200:
         raise RuntimeError(f"tavily HTTP {resp.status_code}")
@@ -78,7 +78,7 @@ def search_brave(query, num=10, lang="en", freshness=""):
         headers={"X-Subscription-Token": key, "Accept": "application/json"},
         params=params,
         timeout=20,
-        verify=certifi.where(),
+        verify=CA_VERIFY,
     )
     if resp.status_code != 200:
         raise RuntimeError(f"brave HTTP {resp.status_code}")
@@ -100,7 +100,7 @@ def search_google(query, num=10, lang="en", freshness=""):
         "https://www.googleapis.com/customsearch/v1",
         params=params,
         timeout=20,
-        verify=certifi.where(),
+        verify=CA_VERIFY,
     )
     if resp.status_code != 200:
         raise RuntimeError(f"google HTTP {resp.status_code}")
@@ -128,7 +128,7 @@ def search_searxng(query, num=10, lang="en"):
             "safesearch": 0,
         },
         timeout=20,
-        verify=certifi.where(),
+        verify=CA_VERIFY,
     )
     if resp.status_code != 200:
         raise RuntimeError(f"searxng HTTP {resp.status_code}")
