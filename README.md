@@ -86,6 +86,20 @@ Set `source` to search elsewhere: `papers` (Crossref and arXiv), `encyclopedia` 
 
 A shortened table says so and gives the full row count, so the model does not take three rows for the whole list.
 
+## Fact-check an article with one command
+
+Footnote adds ready-made requests to your client, usually shown as slash commands:
+
+| Prompt | You give it | You get |
+|---|---|---|
+| `check_article` | A link | Each claim with a verdict, a quote and a source |
+| `check_text` | A pasted text | The same for the text |
+| `research` | A question | An answer with a quote and a link for every fact |
+
+In Claude Code, type `/mcp__footnote__check_article https://example.com/article`.
+
+Pages you have already read are offered as resources, so you can attach one to a conversation without fetching it again.
+
 ## All eight tools
 
 None of them changes anything on the sites it visits.

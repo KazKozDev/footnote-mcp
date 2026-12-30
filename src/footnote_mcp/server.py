@@ -5,8 +5,11 @@ from importlib.metadata import version
 
 from mcp.server import MCPServer
 from mcp.server.caching import CacheHint
+from mcp.server.mcpserver.prompts import Prompt
 from mcp.types import ToolAnnotations
 
+from .prompts import PROMPTS
+from .resources import PAGE_URI, PageServer, read_page
 from .tools import api
 
 INSTRUCTIONS = """\
@@ -34,16 +37,18 @@ TOOLS = (
 _CATALOG_CACHE = CacheHint(ttl_ms=60 * 60 * 1000, scope="public")
 
 
-def create_server() -> MCPServer:
-    server = MCPServer(
+def create_server(share_pages: bool = True) -> MCPServer:
+    """Build the server. ``share_pages`` lets the client open pages from the local copy."""
+    server_class = PageServer if share_pages else MCPServer
+    server = server_class(
         "footnote",
         title="Footnote",
         description="Web research with verifiable citations",
         instructions=INSTRUCTIONS,
         website_url="https://github.com/KazKozDev/footnote-mcp",
         version=version("footnote-mcp"),
-        cache_hints={"server/discover": _CATALOG_CACHE, "tools/list": _CATALOG_CACHE},
-        subscriptions=False,  # nothing here changes while the server runs
+        cache_hints={"server/discover": _CATALOG_CACHE, "tools/list": _CATALOG_CACHE, "prompts/list": _CATALOG_CACHE},
+        subscriptions=False,  # tools and prompts do not change while the server runs
     )
     enabled = {name.strip() for name in os.getenv("FOOTNOTE_TOOLS", "").split(",") if name.strip()}
     for tool, title in TOOLS:
@@ -59,4 +64,9 @@ def create_server() -> MCPServer:
                 open_world_hint=tool is not api.locate_claim_span,
             ),
         )
+    for prompt, title, needed_tools in PROMPTS:
+        if not enabled or needed_tools <= enabled:
+            server.add_prompt(Prompt.from_function(prompt, title=title))
+    if share_pages:
+        server.resource(PAGE_URI, name="page", title="Page read earlier", mime_type="text/markdown")(read_page)
     return server

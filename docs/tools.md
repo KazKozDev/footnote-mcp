@@ -54,6 +54,26 @@ tables), `max_links` (50 HTML links), `lang` for PDF OCR and `use_cache` for cac
 - **locate_claim_span** takes `claim` and `source_text`. It returns ranked passages
   with character offsets. Set `max_spans` to limit results.
 
+## Prompts
+
+Prompts are ready-made requests. Clients that support them usually show them as slash commands.
+
+| Prompt | Argument | What it asks for |
+|---|---|---|
+| `check_article` | `url` | Checks the facts in an article against independent sources |
+| `check_text` | `text` | The same for a pasted text |
+| `research` | `question` | An answer with a quote and a link for every fact |
+
+They need `web_search`, `web_read` and `verify_claim`, and are hidden if `FOOTNOTE_TOOLS` leaves
+one of these out.
+
+## Resources
+
+The 20 pages that `web_read` stored most recently are listed as resources
+(`footnote://pages/{page_id}`), so you can attach one to a conversation without fetching it again.
+The text is the local copy, with its source link and the time it was read. The hosted server does
+not offer resources, because all its users share one cache.
+
 ## Migration
 
 Update saved prompts and `FOOTNOTE_TOOLS` lists. The previous names are no longer

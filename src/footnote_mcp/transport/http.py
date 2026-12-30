@@ -156,7 +156,8 @@ def create_app(settings: HostedSettings | None = None) -> Starlette:
     """Build the authenticated ``/mcp`` ASGI application."""
     settings = settings or _hosted_settings()
     os.environ.setdefault(BLOCK_PRIVATE_ENV, "1")
-    app = create_server().streamable_http_app(
+    # Every key shares one page cache, so listing it would show users each other's pages.
+    app = create_server(share_pages=False).streamable_http_app(
         json_response=True,
         json_cancel_on_disconnect=True,
         transport_security=TransportSecuritySettings(
