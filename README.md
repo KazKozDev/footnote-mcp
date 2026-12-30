@@ -1,18 +1,18 @@
 # Footnote — MCP server for web research with verifiable citations
 
-Search the web, read the pages, extract tables and files, and check every claim against the quoted source from any MCP client.
+Let your AI assistant search the web, read the sources, and check each claim against the text it quotes.
 
-It runs without API keys, and search snippets are treated as discovery only: a verdict has to be checked against fetched source text.
+A search tool hands the model snippets. Footnote fetches the page itself, and flags a claim whose numbers are not in the source.
 
 ```bash
 pip install "footnote-mcp @ git+https://github.com/KazKozDev/footnote-mcp.git"
 ```
 
 <video src="https://github.com/user-attachments/assets/47f66267-0210-47a7-8c21-12a889aeebb0" controls muted playsinline width="820">
-  <img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/demo.gif" alt="footnote-mcp searching the web, extracting data, and verifying each claim against its source" width="820">
+  <img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/demo.gif" alt="Footnote searching the web, extracting data and checking each claim against its source" width="820">
 </video>
 
-No API keys required · 8 read-only tools · Python 3.11+ · MIT licensed
+Core features need no API keys · 8 read-only tools · Works with any MCP client over stdio
 
 <!-- mcp-name: io.github.KazKozDev/footnote-mcp -->
 
@@ -20,168 +20,171 @@ No API keys required · 8 read-only tools · Python 3.11+ · MIT licensed
 
 ## Quick start
 
-Requires Python 3.11 or newer. No API keys or account are needed.
+You need Python 3.11 or newer. No account or API key.
 
 ```bash
 pip install "footnote-mcp @ git+https://github.com/KazKozDev/footnote-mcp.git"
 python -m playwright install chromium
 ```
 
-`footnote-mcp` speaks MCP over stdio. Point a client at it — or use [Add to Cursor](https://cursor.com/install-mcp?name=footnote&config=eyJjb21tYW5kIjoiZm9vdG5vdGUtbWNwIn0%3D):
+Add the server to your client's MCP config, or use [Add to Cursor](https://cursor.com/install-mcp?name=footnote&config=eyJjb21tYW5kIjoiZm9vdG5vdGUtbWNwIn0%3D):
 
 ```json
 {"mcpServers": {"footnote": {"command": "footnote-mcp"}}}
 ```
 
+In Claude Code, run `claude mcp add footnote -- footnote-mcp`.
+
 Restart the client and ask:
 
-> Use footnote to check whether this excerpt supports the claim: "Norway's battery-electric share of new passenger cars was 82.4% in 2023". Excerpt: "In 2023, battery-electric vehicles accounted for 82.4% of all new passenger cars registered in Norway".
+> Use footnote to check the claim "Norway's battery-electric share of new passenger cars was 82.4% in 2023" against this excerpt: "In 2023, battery-electric vehicles accounted for 79.3% of all new passenger cars registered in Norway".
 
-The assistant calls `verify_claim` and gets:
+The assistant calls `verify_claim`, which catches the wrong number (trimmed):
 
 ```json
-{"status": "supported", "score": 0.778, "reason": "token overlap heuristic", "backend": "heuristic"}
+{"status": "unsupported", "reason": "numbers missing from source: ['82.4']", "needs_review": true}
 ```
 
-## Eight tools
+If the client cannot find the command, replace `footnote-mcp` with the full path printed by `which footnote-mcp` (`where footnote-mcp` on Windows).
 
-All eight are read-only and return typed `structuredContent` plus JSON text.
+## Check a claim against its source
 
-| Tool | What it does |
-|---|---|
-| `web_search` | Find web results, papers (Crossref/arXiv), Wikipedia/Wikidata, or GitHub repositories, issues, code and commits. |
-| `web_read` | Read a page's text with automatic browser fallback. |
-| `web_deep_search` | Research a question across several sources and return evidence with coverage gaps. |
-| `web_extract` | Extract HTML tables, download links, CSV/TSV/XLS/XLSX/PDF and JSON from a URL. |
-| `web_archive` | Find archived captures through Wayback Machine and Common Crawl. |
-| `verify_claim` | Check whether one source excerpt supports or contradicts a claim. |
-| `corroborate_claim` | Compare supporting and conflicting excerpts across sources. |
-| `locate_claim_span` | Find the matching passage and its character offsets. |
+`verify_claim` compares one claim with one excerpt. `corroborate_claim` does it for several sources and counts the independent sites that agree. `locate_claim_span` finds the sentence to quote and its position in the text:
+
+```json
+{"start": 45, "end": 121, "text": "Bitcoin was invented in 2008 when an unknown person published a white paper.", "score": 1.0}
+```
+
+The default check runs offline and compares words and numbers, not meaning. For claims that turn on wording, pass `backend` as `ollama`, `local_nli` or `openai` to use a model as the judge. See [Limitations](#limitations) for what the default check misses.
 
 ## Search the web without an API key
 
-`web_search` queries the zero-key providers — Bing, DuckDuckGo, Brave and Wiby — and merges them with any keyed provider you configured. Results carry the engines that returned them and a relevance score, so two independent indexes agreeing on a page is visible.
+`web_search` asks Bing, DuckDuckGo, Brave and Wiby at once and merges the answers. Each result names the engines that found it:
 
 ```json
-{"query": "Model Context Protocol specification", "count": 4, "results": [{"title": "Model Context Protocol Specification", "url": "https://modelcontextprotocol.info/specification/", "engines": ["bing"], "score": 1.0}]}
+{"title": "Model Context Protocol Specification", "url": "https://modelcontextprotocol.info/specification/", "engines": ["bing"], "score": 1.0}
 ```
 
-Use `freshness` (`day`, `week`, `month`, `year`), `source` (`web`, `papers`, `crossref`, `arxiv`, `encyclopedia`, `wikipedia`, `wikidata`, `github`) and `semantic: true` for embedding reranking. Keyed providers (SearXNG, Tavily, Brave API, Google) are optional and called only when free results come back thin. Routing details: [Search backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md).
+Set `source` to search elsewhere: `papers` (Crossref and arXiv), `encyclopedia` (Wikipedia and Wikidata) or `github`. Set `freshness` to `day`, `week`, `month` or `year` for recent pages. With Ollama running, `semantic: true` reorders results by meaning. Paid search APIs are optional and are called only when the free results are thin.
 
-## Extract a table or file into structured rows
+## Extract tables from a web page, PDF or spreadsheet
 
-`web_extract` turns HTML tables into named columns and rows, each set tagged with its source URL and the true total, so a truncated result says `truncated: true` instead of looking complete. The same response lists download links; pass one back to `web_extract` to parse it. JSON endpoints can be passed directly.
+`web_extract` takes a URL and returns named columns and rows. It reads HTML, CSV, TSV, XLS, XLSX, PDF and JSON. From a Wikipedia population table with `max_rows` set to 3 (trimmed):
 
 ```json
-{"url": "https://en.wikipedia.org/wiki/Bitcoin", "file_type": "html", "table_count": 1, "download_count": 16, "tables": [{"caption": "Bitcoin", "row_count": 5, "total_row_count": 33, "truncated": true}]}
+{"columns": ["Country or territory", "Population ( 1 July 2022 )", "Population ( 1 July 2023 )", "Change (%)"],
+ "row_count": 3, "total_row_count": 238, "truncated": true}
 ```
 
-`max_rows`, `max_tables` and `max_links` cap the output. PDF OCR uses the optional system `tesseract` binary.
+A shortened table says so and gives the full row count, so the model does not take three rows for the whole list.
 
-## Verify that a source supports a claim
+## All eight tools
 
-`verify_claim` compares a claim with a source excerpt and returns a verdict instead of a paragraph. By default it uses a deterministic, offline heuristic and sets `needs_review` when it is not confident. `corroborate_claim` compares several excerpts and counts distinct supporting hosts; `locate_claim_span` returns the matching sentence with character offsets.
+None of them changes anything on the sites it visits.
 
-On the 18-case benchmark, the default heuristic scores 100% on the 15 numeric and factual cases and 83% overall (it misses meaning-only negation and paraphrase). Local NLI (`backend="local_nli"`), Ollama (`backend="ollama"`) and an OpenAI-compatible endpoint (`backend="openai"`) are available for semantic cases. Setup, cases and results: [Benchmarks](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md) and [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md).
+| Tool | What it does |
+|---|---|
+| `web_search` | Finds pages, papers, encyclopedia entries and GitHub content |
+| `web_read` | Returns the text of a page, using Chromium when plain HTTP is not enough |
+| `web_extract` | Returns tables, download links and file contents as structured data |
+| `web_archive` | Finds old versions of a page in the Wayback Machine and Common Crawl |
+| `web_deep_search` | Researches a question over several rounds and lists what is still unproven |
+| `verify_claim` | Checks a claim against one excerpt |
+| `corroborate_claim` | Checks a claim against excerpts from several sources |
+| `locate_claim_span` | Finds the matching passage and its character offsets |
 
-## Research a question across several sources
-
-`web_deep_search` decomposes a question into requirements, searches the unresolved gaps, fetches and extracts pages and linked files, and verifies each quoted fact before admitting it to the evidence ledger. It returns `answer_ready`, unresolved requirements, per-iteration diagnostics and a coverage funnel.
-
-Simple definition questions can be answered without a model via `direct_match`; set `model` or `FOOTNOTE_RESEARCH_MODEL` to enable query planning and strict fact extraction.
+Parameters are described in [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md).
 
 ## How it works
 
-Snippets are discovery, never evidence. Discovery merges independent indexes; fetching escalates through the cheapest working tier; extraction keeps text, tables and files with provenance; only then does verification run against the fetched source.
-
 ```text
-query → merged discovery → fetch ladder → extract (text · tables · files) → verify against source → evidence
+question → search several engines → fetch the page → extract text, tables, files → check the claim → quote
 ```
 
-The fetch ladder is HTTP with TLS impersonation (`curl_cffi`) → optional rotating proxy → headless Chromium → Chromium through a proxy → optional hosted scrape API (Firecrawl or ScrapingBee). Per-domain rate limiting, a circuit breaker, a negative cache and provider cooldowns keep repeated requests polite. `web_read` reports the tier used in `fetch_tier` and the attempt trace in `scrape_tiers`.
+Search snippets are only used to find pages. If a site refuses plain HTTP or needs JavaScript, Footnote retries in headless Chromium, and through a proxy or a hosted scraper if you configured one. Requests are rate-limited per domain, and a site that refuses is left alone for a while. More in [Fetching](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/fetching.md) and [Search backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md).
+
+## Where your data goes
+
+- Search queries go to the search engines, and pages are fetched from your IP address. Tool results go to your MCP client and its model.
+- Footnote sends no telemetry of its own. Pages and search results are cached in `~/.footnote-mcp/`; delete the folder to clear them.
+- Claims and excerpts stay on your machine with the default check. With `ollama` or `openai` they go to the server you configured.
+- Only `http` and `https` addresses are fetched, never local files. Pages on `localhost` and your private network can be read unless you set `FOOTNOTE_BLOCK_PRIVATE_NETWORK=1`.
 
 ## Configuration
 
-Every environment variable is optional. Run `footnote-mcp health` to check parser, OCR and cache availability, or `footnote-mcp debug-report run.json` to summarize a saved research run (`-` reads stdin).
+Every variable is optional. These are the common ones; the rest are in [.env.example](https://github.com/KazKozDev/footnote-mcp/blob/main/.env.example).
 
-| Variable | Default | What it does |
-|---|---|---|
-| `FOOTNOTE_TOOLS` | all 8 | Comma-separated allowlist of tools to expose (e.g. `web_search,web_read`). Restart the server after changing it. |
-| `FOOTNOTE_SEARXNG_URL` | unset | Self-hosted SearXNG joins the free search tier. |
-| `TAVILY_API_KEY` | unset | Tavily joins the metered fallback rotation. |
-| `BRAVE_API_KEY` | unset | Brave Search API joins the metered fallback rotation. |
-| `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` | unset | Google Programmable Search joins the rotation (both are required). |
-| `FOOTNOTE_MIN_FREE_RESULTS` | `3` | Strong free results below which one metered provider is called. |
-| `FOOTNOTE_PROVIDER_STRATEGY` | `cost_aware` | `merge` calls every configured provider on every query. |
-| `GITHUB_TOKEN` | unset | Authenticated rate limits for `web_search` with `source="github"`. |
-| `FOOTNOTE_RESEARCH_MODEL` | unset | Ollama model for deep-search planning and fact extraction. |
-| `FOOTNOTE_EMBED_BACKEND` / `FOOTNOTE_EMBED_MODEL` | `auto` / `bge-m3` | Reranking runtime (`auto`, `ollama`, `local`) and model for `semantic: true`. |
-| `FOOTNOTE_BROWSER_FALLBACK` | `1` | Set to `0` to disable headless Chromium fallback. |
-| `FOOTNOTE_PROXIES` | unset | Comma-separated proxy URLs for fetch and browser escalation. |
-| `FOOTNOTE_SCRAPE_API` | unset | Hosted scraper fallback: `firecrawl` or `scrapingbee`, with its API key. |
-| `FOOTNOTE_SEARCH_CACHE_TTL` | `86400` | Search cache TTL in seconds; `0` disables the cache. |
-| `FOOTNOTE_SOURCE_CACHE` | `~/.footnote-mcp/source_cache/` | Directory for cached pages and provider cooldowns. |
+| Variable | Default | Required | What it does |
+|---|---|---|---|
+| `FOOTNOTE_TOOLS` | all 8 | no | Comma-separated list of tools to expose |
+| `FOOTNOTE_SEARXNG_URL` | unset | no | Adds your SearXNG instance to the free search |
+| `TAVILY_API_KEY`, `BRAVE_API_KEY` | unset | no | Paid search, used when free results are thin |
+| `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` | unset | no | The same for Google; both are needed |
+| `GITHUB_TOKEN` | unset | no | Higher GitHub search limits |
+| `FOOTNOTE_RESEARCH_MODEL` | unset | no | Ollama model that plans `web_deep_search` and extracts facts |
+| `FOOTNOTE_ENTAILMENT_MODEL` | `qwen2.5:7b` for Ollama | no | Model that judges claims |
+| `FOOTNOTE_BROWSER_FALLBACK` | `1` | no | `0` turns Chromium off |
+| `FOOTNOTE_PROXIES` | unset | no | Comma-separated proxies for sites that refuse you |
+| `FOOTNOTE_BLOCK_PRIVATE_NETWORK` | `0` | no | `1` refuses private and local addresses |
 
-Full list and defaults: [.env.example](https://github.com/KazKozDev/footnote-mcp/blob/main/.env.example), [Fetching](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/fetching.md), [Search backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md).
+`footnote-mcp health` reports missing parsers, OCR and cache problems.
 
 ## Requirements
 
-- Python 3.11 or newer; CI tests Python 3.11 and 3.12 on macOS, Linux and Windows.
-- Chromium via `python -m playwright install chromium` for automatic browser fallback.
-- Any MCP client speaking stdio; the JSON snippet above works for Claude Desktop and Cursor.
-- Optional: the system `tesseract` binary for OCR in scanned PDFs.
-- Optional: `pip install 'footnote-mcp[embed]'` or `[nli]` for in-process bge-m3 reranking or a local NLI judge; `[benchmark]` for benchmark runners.
-- No API keys, account or hosted service are required.
+- Python 3.11 or newer. CI runs 3.11 and 3.12 on macOS, Linux and Windows.
+- Chromium, installed through Playwright, for pages that need a browser.
+- Optional: `tesseract` for scanned PDFs, and Ollama for a local judge, research planning or semantic reranking.
 
 ## Limitations
 
-- The offline verification heuristic cannot reach purely semantic negation or paraphrase: it scores 100% on the numeric and factual benchmark subset and 83% overall; such cases return `needs_review` unless you choose a stronger backend.
-- Zero-key search providers are scraped, so results vary by IP and can hit rate limits. Refused searches retry through a proxy and, for Bing and Brave, headless Chromium; DuckDuckGo answers Chromium with an empty error stub, so it stays on cooldown or nothing.
-- Semantic reranking is best-effort: with no embedding runtime reachable, the original ranking is returned unchanged.
-- The search benchmark runner has no hard per-task timeout on Windows (it uses `signal.setitimer`); the MCP server itself is unaffected.
-- The hosted HTTP server holds per-user rate limits in memory and resets them on restart.
+- **The default check does not understand negation or paraphrase.** It marks "Inflation is rising" as supported by "inflation is no longer rising", with no warning. On the [18-case benchmark](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md) it gets all 15 numeric and factual cases right and all 3 wording cases wrong.
+- **A supported claim is not a true claim.** Footnote checks that the source says it, not that the source is right.
+- **Free search is scraped.** Results vary by IP address, and engines can refuse you for a few minutes. With `freshness` set, only DuckDuckGo is asked among the free engines.
+- **`web_deep_search` needs a model for most questions.** Without one it answers only simple definition questions in English or Russian, and otherwise returns `answer_ready: false`.
+- **`web_read` returns at most 12,000 characters.** `text_length` gives the full size.
 
 <details>
-<summary>Docker, hosted HTTP server, from source, development, migration</summary>
+<summary>Docker, hosted server, development, upgrading</summary>
 
 ### Docker
 
-The image bundles Chromium and Tesseract.
+The image includes Chromium and Tesseract. Build it from the repository:
 
 ```bash
-docker run -i --rm ghcr.io/kazkozdev/footnote-mcp:latest
+git clone https://github.com/KazKozDev/footnote-mcp.git
+cd footnote-mcp
+docker build -t footnote-mcp .
 ```
 
 ```json
-{"mcpServers": {"footnote": {"command": "docker",
-  "args": ["run", "-i", "--rm", "ghcr.io/kazkozdev/footnote-mcp:latest"]}}}
+{"mcpServers": {"footnote": {"command": "docker", "args": ["run", "-i", "--rm", "footnote-mcp"]}}}
 ```
 
-### Hosted HTTP server
+### Hosted server
 
-The repository includes an authenticated Streamable HTTP server (`footnote_mcp.transport.http`) and a Render blueprint (`render.yaml`). It requires `FOOTNOTE_MCP_API_KEY` and `FOOTNOTE_MCP_PUBLIC_URL`; client requests send `Authorization: Bearer <key>`. Per-user keys and RPM limits are managed with `FOOTNOTE_MCP_API_KEYS`. Setup and access management: [Hosting](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/hosting.md).
+Footnote can also run over HTTP with an API key and a rate limit per user. It refuses private network addresses by default. Setup is in [Hosting](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/hosting.md).
 
-### From source and tests
+### Development
 
 ```bash
 git clone https://github.com/KazKozDev/footnote-mcp.git
 cd footnote-mcp
 python3 -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
 pip install --group dev -e .
 python -m playwright install chromium
-python -m pytest -q                              # offline; no network or keys
-RUN_LIVE_WEB_TESTS=1 python -m pytest -m live    # opt-in live search
-python -m ruff check src tests benchmarks
-python -m pyright
+python -m pytest -q
 ```
 
-### OCR and local NLI
+The tests need no network or keys.
 
-`pytesseract` needs the system binary (`brew install tesseract` on macOS, or the package from your Linux distribution). `verify_claim` with `backend="local_nli"` needs `pip install 'footnote-mcp[nli]'` and `FOOTNOTE_NLI_MODEL`.
+### Model extras
+
+`pip install -e ".[embed]"` runs the semantic reranking model in-process, without Ollama. `pip install -e ".[nli]"` adds the `local_nli` judge, which also needs `FOOTNOTE_NLI_MODEL`.
 
 ### Upgrading from 0.2.x
 
-Python 3.11+ and MCP Python SDK 2.x are required. Update saved prompts and `FOOTNOTE_TOOLS` lists: the old tool names are no longer registered. The old-to-new mapping is in [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#migration).
+Version 0.3.0 has new tool names and needs Python 3.11. The old-to-new table is in [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#migration).
 
 </details>
 
@@ -189,10 +192,8 @@ Python 3.11+ and MCP Python SDK 2.x are required. Update saved prompts and `FOOT
 
 <div align="center">
 
-![Claude Desktop](https://img.shields.io/badge/Claude_Desktop-333?style=flat-square&logo=anthropic&logoColor=fff) ![Cursor](https://img.shields.io/badge/Cursor-333?style=flat-square&logo=cursor&logoColor=fff)
+![macOS](https://img.shields.io/badge/macOS-333?style=flat-square&logo=apple&logoColor=fff) ![Linux](https://img.shields.io/badge/Linux-333?style=flat-square&logo=linux&logoColor=fff) ![Windows](https://img.shields.io/badge/Windows-333?style=flat-square&logo=windows&logoColor=fff) [![tests](https://img.shields.io/github/actions/workflow/status/KazKozDev/footnote-mcp/tests.yml?style=flat-square&label=tests)](https://github.com/KazKozDev/footnote-mcp/actions/workflows/tests.yml) [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/pyproject.toml) [![MIT license](https://img.shields.io/badge/license-MIT-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE)
 
-[![tests](https://img.shields.io/github/actions/workflow/status/KazKozDev/footnote-mcp/tests.yml?style=flat-square&label=tests)](https://github.com/KazKozDev/footnote-mcp/actions/workflows/tests.yml) [![Python](https://img.shields.io/badge/python-3.11%2B-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/pyproject.toml) [![License](https://img.shields.io/badge/license-MIT-333?style=flat-square)](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE) [![PyPI](https://img.shields.io/pypi/v/footnote-mcp?style=flat-square)](https://pypi.org/project/footnote-mcp/)
-
-[Issues](https://github.com/KazKozDev/footnote-mcp/issues) · [CONTRIBUTING](https://github.com/KazKozDev/footnote-mcp/blob/main/CONTRIBUTING.md) · [SECURITY](https://github.com/KazKozDev/footnote-mcp/blob/main/SECURITY.md) · [LICENSE](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE) · [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md) · [Search backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md) · [Benchmarks](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md) · [LinkedIn](https://www.linkedin.com/in/kazkozdev/)
+[Issues](https://github.com/KazKozDev/footnote-mcp/issues) · [CONTRIBUTING](https://github.com/KazKozDev/footnote-mcp/blob/main/CONTRIBUTING.md) · [SECURITY](https://github.com/KazKozDev/footnote-mcp/blob/main/SECURITY.md) · [LICENSE](https://github.com/KazKozDev/footnote-mcp/blob/main/LICENSE) · [Tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md) · [Benchmarks](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md) · [LinkedIn](https://www.linkedin.com/in/kazkozdev/)
 
 </div>

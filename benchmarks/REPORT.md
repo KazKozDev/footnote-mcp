@@ -27,14 +27,16 @@ By category:
 ## Reading it
 
 The deterministic backend is exact on the data domain and blind to meaning: it
-misses all three semantic cases, which is what `needs_review` exists for. A
+misses all three semantic cases. The paraphrase comes back `unsupported` with
+`needs_review`, but both negations come back `supported` with no warning. A
 local 9B judge inverts that trade — it solves every semantic case but marks
 four true data-domain claims unsupported, scoring below the heuristic on the
 domain this server is built for. A stronger judge keeps both halves.
 
 Every backend reaches 100% catch rate except the heuristic, and no backend
-scores below 100% precision on `supported` except the heuristic. Nothing here
-lets a false claim through; the differences are all in false negatives.
+scores below 100% precision on `supported` except the heuristic. The two negated
+claims it lets through are the only false positives; every other miss is a true
+claim that was not cleared.
 
 The remaining miss for the stronger judges is `fact-everest`, where the source
 says "tallest measured above sea level" and the claim drops the qualifier. The
