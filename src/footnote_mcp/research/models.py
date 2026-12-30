@@ -246,6 +246,7 @@ class ResearchBudget:
     max_rows_per_table: int = 120
     stall_limit: int = 2
     max_elapsed_seconds: float = 240.0
+    max_fetch_seconds: float = 240.0  # per round; pages that are ready by then are used
     per_document_timeout: float = 25.0
     per_file_timeout: float = 35.0
     max_extraction_context_chars: int = 16000

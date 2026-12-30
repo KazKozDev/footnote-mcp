@@ -110,7 +110,7 @@ None of them changes anything on the sites it visits.
 | `web_read` | Returns the text of a page, using Chromium when plain HTTP is not enough |
 | `web_extract` | Returns tables, download links and file contents as structured data |
 | `web_archive` | Finds old versions of a page in the Wayback Machine and Common Crawl |
-| `web_deep_search` | Researches a question over several rounds and lists what is still unproven |
+| `web_deep_search` | Searches and reads several pages at once, and returns the passages that answer a question |
 | `verify_claim` | Checks a claim against one excerpt |
 | `corroborate_claim` | Checks a claim against excerpts from several sources |
 | `locate_claim_span` | Finds the matching passage and its character offsets |
@@ -143,7 +143,7 @@ Every variable is optional. These are the common ones; the rest are in [.env.exa
 | `TAVILY_API_KEY`, `BRAVE_API_KEY` | unset | no | Paid search, used when free results are thin |
 | `GOOGLE_API_KEY` + `GOOGLE_CSE_ID` | unset | no | The same for Google; both are needed |
 | `GITHUB_TOKEN` | unset | no | Higher GitHub search limits |
-| `FOOTNOTE_RESEARCH_MODEL` | unset | no | Ollama model that plans `web_deep_search` and extracts facts |
+| `FOOTNOTE_RESEARCH_MODEL` | unset | no | Ollama model that lets `web_deep_search` plan further rounds and extract facts itself |
 | `FOOTNOTE_ENTAILMENT_MODEL` | `qwen2.5:7b` for Ollama | no | Model that judges claims |
 | `FOOTNOTE_BROWSER_FALLBACK` | `1` | no | `0` turns Chromium off |
 | `FOOTNOTE_PROXIES` | unset | no | Comma-separated proxies for sites that refuse you |
@@ -162,7 +162,7 @@ Every variable is optional. These are the common ones; the rest are in [.env.exa
 - **The default check does not understand negation or paraphrase.** It marks "Inflation is rising" as supported by "inflation is no longer rising", with no warning. On the [18-case benchmark](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md) it gets all 15 numeric and factual cases right and all 3 wording cases wrong.
 - **A supported claim is not a true claim.** Footnote checks that the source says it, not that the source is right.
 - **Free search is scraped.** Results vary by IP address, and engines can refuse you for a few minutes. With `freshness` set, only DuckDuckGo is asked among the free engines.
-- **`web_deep_search` needs a model for most questions.** Without one it answers only simple definition questions in English or Russian, and otherwise returns `answer_ready: false`.
+- **`web_deep_search` leaves the conclusions to your model.** It returns source passages that are not verified yet, with `answer_ready: false`. Without an Ollama model, only simple definition questions in English or Russian are proven automatically.
 - **`web_read` returns at most 12,000 characters.** `text_length` gives the full size.
 
 <details>

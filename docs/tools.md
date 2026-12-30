@@ -19,7 +19,11 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
   Search snippets are for discovery. Read the source before verifying a claim.
 - **web_deep_search** requires `query`. Use `sources` to choose among `web`, `papers`,
   `encyclopedia`, `github` and `archive`, or omit it for automatic routing.
-  `max_iterations` and `max_fetch` control the research budget.
+  Pass up to six `queries`, one for each part of the question, to control what is searched.
+  `passages` holds the best source text for each query, not verified yet: read it, check the
+  facts you use with **verify_claim**, and call the tool again for what is missing. `context`
+  holds only facts that were proven automatically. `max_fetch` limits the pages read;
+  `max_iterations` above 1 needs an Ollama model.
 - **web_archive** takes a `url` or host pattern. Choose `source="wayback"` or
   `"common_crawl"`, or omit it for both. Use `timestamp` (YYYYMMDD or YYYYMMDDhhmmss)
   to target a Wayback capture. Set `fetch_text=true` to retrieve archived text.

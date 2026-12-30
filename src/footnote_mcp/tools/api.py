@@ -57,6 +57,7 @@ class Page(Result):
 
 class ResearchResult(Result):
     context: str
+    passages: list[dict[str, str]] = []
     sources: list[dict[str, Any]]
     source_count: int
     answer_ready: bool
@@ -151,6 +152,16 @@ def web_read(url: Url, lang: Lang = "en", use_cache: UseCache = True) -> Page:
 
 def web_deep_search(
     query: Annotated[str, Field(description="The question to research.")],
+    queries: Annotated[
+        list[str] | None,
+        Field(
+            max_length=6,
+            description=(
+                "Your own search queries, one for each part of the question. Recommended for questions with "
+                "several parts, and for a second call that fills gaps."
+            ),
+        ),
+    ] = None,
     lang: Lang = "en",
     sources: Annotated[
         list[Literal["web", "papers", "encyclopedia", "github", "archive"]] | None,
@@ -161,18 +172,23 @@ def web_deep_search(
     model: Annotated[
         str | None,
         Field(
-            description="Ollama model that plans the research and extracts facts. Without one, only simple definition questions work."
+            description="Optional Ollama model that plans further rounds and extracts facts on the server. Leave it out to do this yourself from the passages."
         ),
     ] = None,
-    max_iterations: Annotated[int, Field(ge=1, description="Maximum number of research rounds.")] = 4,
+    max_iterations: Annotated[int, Field(ge=1, description="Maximum number of research rounds. More than one needs an Ollama model.")] = 4,
     max_fetch: Annotated[Positive | None, Field(description="Maximum number of pages to fetch.")] = None,
     entailment_backend: JudgeBackend = "heuristic",
 ) -> ResearchResult:
-    """Research a question iteratively. Return verified evidence, sources and coverage gaps."""
+    """Search, read several pages and return the passages that fit a question best.
+
+    Facts proven automatically are in `context`. When `answer_ready` is false, answer from `passages`:
+    exact source text that still has to be checked with verify_claim.
+    """
     return _result(
         ResearchResult,
         research.web_deep_search(
             query,
+            queries,
             lang,
             list(sources) if sources else None,
             provider,

@@ -63,12 +63,16 @@ All four return `title`, `url`, `snippet`, `published`, `authors`, `source`, and
 array (`web`, `papers`, `encyclopedia`, `github`, `archive`); with an empty array it always
 uses general web discovery and adds specialized sources when the query signals their intent.
 
+By default the calling model does the thinking. It passes its own `queries`, the server searches
+and reads pages for all of them, and returns up to 12 exact `passages`. The server makes one round;
+the calling model decides whether another is needed.
+
 For a single definition question in English or Russian, the server can extract a direct
 statement such as “Paris is the capital of France” without a model. This also applies when
 the model returns no candidates. The evidence records `extraction_method: direct_match` in
 its provenance. These matches are literal and cannot establish a complete list.
 
-Set `model` (or `FOOTNOTE_RESEARCH_MODEL`) to enable requirement decomposition, gap-specific
+To run the whole loop on the server instead, set `model` (or `FOOTNOTE_RESEARCH_MODEL`). This enables requirement decomposition, gap-specific
 query planning, and strict fact extraction. It maintains a serializable research state and
 evidence ledger, expands fetch/chunk budgets across iterations, parses HTML tables and linked
 CSV/XLS/XLSX/PDF/JSON files, and verifies `subject`, `metric`, `period`, `value`, and `unit`

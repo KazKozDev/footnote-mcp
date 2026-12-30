@@ -42,7 +42,9 @@ def research(question: Annotated[str, Field(description="Question to answer.")])
     return (
         f"Research this question: {question}\n\n"
         "If the question looks cut off, take the full one from my message, or ask me for it.\n\n"
-        "Find sources with web_search and open them with web_read or web_extract. Do not rely on search "
+        "Split it into parts and pass them to web_deep_search as queries, if that tool is available. Read the "
+        "passages it returns and call it again for what is missing. Otherwise find sources with web_search. "
+        "Open a page with web_read or web_extract when a passage is not enough. Do not rely on search "
         "snippets. Check every key fact against the exact source text with verify_claim, and read the "
         "quote yourself before accepting the verdict.\n\n"
         "Start with a short answer. Then give the facts behind it, each with an exact quote and a link. "

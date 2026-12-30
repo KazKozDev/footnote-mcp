@@ -16,6 +16,7 @@ INSTRUCTIONS = """\
 Use Footnote to answer questions from sources and to check claims against them.
 1. Find pages with web_search. Its snippets only help choose pages; do not cite them.
 2. Read a page with web_read, or get tables and files with web_extract.
+   web_deep_search does steps 1 and 2 for several queries at once and returns passages to read.
 3. Before citing a fact, pass the claim and the exact source text to verify_claim.
    locate_claim_span finds the passage to quote; corroborate_claim compares several sources.
 If a verdict has needs_review, read the source text and decide yourself. The default check

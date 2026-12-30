@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlparse
 
@@ -36,11 +37,15 @@ from footnote_mcp.research.models import (
     ResearchState,
     _url_identity,
 )
+from footnote_mcp.research.passages import select_passages
 from footnote_mcp.research.planner import (
     _aggregation_plan,
     _plan_gap_queries,
     decompose_requirements,
+    requirements_from_queries,
 )
+
+_PARALLEL_SEARCHES = 3
 
 
 def _stop_after_timeout(call: JSONCall) -> JSONCall:
@@ -63,6 +68,7 @@ def _stop_after_timeout(call: JSONCall) -> JSONCall:
 def run_deep_research(
     query: str,
     *,
+    queries: list[str] | None = None,
     discover: DiscoverCall,
     lang: str = "en",
     requested_sources: list[str] | None = None,
@@ -74,7 +80,10 @@ def run_deep_research(
     fetch_fn: FetchCall = fetch_research_document,
     progress: ProgressCall | None = None,
 ) -> dict[str, Any]:
-    """Run gap-driven research until coverage, stall, or budget exhaustion."""
+    """Run gap-driven research until coverage, stall, or budget exhaustion.
+
+    ``queries`` is the caller's own breakdown of the question; it replaces planning.
+    """
     budget = budget or ResearchBudget()
     started_at = time.monotonic()
     absolute_deadline = started_at + max(0.0, budget.max_elapsed_seconds)
@@ -89,7 +98,10 @@ def run_deep_research(
     if model_json is not None:
         model_json = _stop_after_timeout(model_json)
     emit("requirement_planning")
-    requirements, answer_type, planner_error = decompose_requirements(query, model_json)
+    if queries:
+        requirements, answer_type, planner_error = requirements_from_queries(queries), "single", ""
+    else:
+        requirements, answer_type, planner_error = decompose_requirements(query, model_json)
     state = ResearchState(
         query=query, requirements=requirements, answer_type=answer_type,
         # Set operations only describe list answers. Running one for a single-answer
@@ -105,6 +117,7 @@ def run_deep_research(
     fetched_urls = set()
     structured_files_used = 0
     stalled_iterations = 0
+    chunk_rounds: list[dict[str, list[dict]]] = []
 
     for iteration in range(1, budget.max_iterations + 1):
         state.iteration = iteration
@@ -123,11 +136,18 @@ def run_deep_research(
 
         iteration_candidates = []
         iteration_errors = {}
-        for requirement_id, search_query in planned:
+        fresh = [item for item in dict.fromkeys(planned) if item[1] not in state.queries]
+
+        def search(search_query: str, results: int = max(20, budget.initial_fetch + iteration * budget.fetch_growth)):
             if deadline_exhausted():
-                break
-            if search_query in state.queries:
-                continue
+                return [], [], {}
+            return discover(
+                search_query, lang=lang, requested=requested_sources, provider=provider, num=results
+            )
+
+        with ThreadPoolExecutor(max_workers=_PARALLEL_SEARCHES) as pool:
+            found = list(pool.map(search, [search_query for _, search_query in fresh]))
+        for (requirement_id, search_query), (discovered, routed, errors) in zip(fresh, found, strict=True):
             state.queries.append(search_query)
             requirement = next(item for item in state.requirements if item.id == requirement_id)
             requirement.queries.append(search_query)
@@ -142,13 +162,6 @@ def run_deep_research(
                     "requirement_id": requirement_id,
                     "research_query": search_query,
                 })
-            discovered, routed, errors = discover(
-                search_query,
-                lang=lang,
-                requested=requested_sources,
-                provider=provider,
-                num=max(20, budget.initial_fetch + iteration * budget.fetch_growth),
-            )
             state.routed_sources = sorted(set(state.routed_sources) | set(routed))
             iteration_errors.update({f"{requirement_id}:{key}": value for key, value in errors.items()})
             for document in discovered:
@@ -238,7 +251,7 @@ def run_deep_research(
             max_rows=budget.max_rows_per_table,
             structured_file_budget=remaining_files,
             fetch_fn=fetch_fn,
-            deadline=absolute_deadline,
+            deadline=min(absolute_deadline, time.monotonic() + budget.max_fetch_seconds),
             per_document_timeout=budget.per_document_timeout,
             per_file_timeout=budget.per_file_timeout,
         )
@@ -271,6 +284,7 @@ def run_deep_research(
             top_k=chunk_limit,
             deadline=absolute_deadline,
         )
+        chunk_rounds.append(ranked_chunks)
         funnel["ranked_chunks"] += sum(len(items) for items in ranked_chunks.values())
 
         if deadline_exhausted():
@@ -371,6 +385,7 @@ def run_deep_research(
     return {
         "state": state.to_dict(),
         "context": build_evidence_context(state),
+        "passages": select_passages(state.requirements, chunk_rounds),
         "sources": list({
             item.source_url: {"title": item.source_title, "url": item.source_url}
             for item in state.evidence

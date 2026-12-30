@@ -6,13 +6,12 @@ import json
 import os
 import re
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Any
 
 from footnote_mcp.research.models import (
     _MONTHS,
     _SUPPORTING_STEP,
-    DEFINITION_QUESTION_RE,
     JSONCall,
     ResearchRequirement,
     ResearchState,
@@ -154,6 +153,11 @@ def _expand_repeated_period_requirements(
     return expanded
 
 
+def requirements_from_queries(queries: list[str]) -> list[ResearchRequirement]:
+    """Take the caller's own breakdown of the question, one requirement per query."""
+    return [replace(_heuristic_requirement(text), id=f"q{index}") for index, text in enumerate(queries, 1)]
+
+
 def decompose_requirements(query: str, model_json: JSONCall | None = None) -> tuple[list[ResearchRequirement], str, str]:
     """Create explicit verifiable requirements without inventing missing targets."""
     if model_json is None:
@@ -250,9 +254,8 @@ def _plan_gap_queries(
             else:
                 parts = [requirement.subject, requirement.metric, requirement.period, requirement.text]
                 base = " ".join(dict.fromkeys(part.strip() for part in parts if part.strip()))
-                # Asking for data files buries the encyclopedia pages that define a term.
-                is_definition = DEFINITION_QUESTION_RE.fullmatch(base)
-                query = base if is_definition else f"{base} official data table pdf csv".strip()
+                # Asking for data files helps the extracting model, but buries ordinary pages.
+                query = requirement.text if model_json is None else f"{base} official data table pdf csv".strip()
             if query not in state.queries and (requirement.id, query) not in planned:
                 planned.append((requirement.id, query))
         return planned[:limit]
