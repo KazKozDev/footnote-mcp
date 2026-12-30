@@ -51,4 +51,7 @@ breaker and remembers blocked URLs for the configured timeout.
 ~/.footnote-mcp/search_cache/        # search engine results
 ```
 
+The server deletes entries older than `FOOTNOTE_CACHE_MAX_AGE_DAYS` (default `30`, `0` keeps
+them) when it starts and once a day after that.
+
 Override the cache location with `FOOTNOTE_SOURCE_CACHE=/path/to/cache footnote-mcp`.

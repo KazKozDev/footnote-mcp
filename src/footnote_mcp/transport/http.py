@@ -12,7 +12,10 @@ import os
 import secrets
 import time
 from collections import defaultdict, deque
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 from urllib.parse import urlsplit
 
 from mcp.server.transport_security import TransportSecuritySettings
@@ -21,6 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 
+from footnote_mcp.infrastructure.cache_cleanup import start_cache_cleanup
 from footnote_mcp.infrastructure.url_guard import BLOCK_PRIVATE_ENV
 from footnote_mcp.server import create_server
 
@@ -152,6 +156,19 @@ async def healthz(_: Request) -> JSONResponse:
     return JSONResponse({"status": "ok"})
 
 
+def _clean_cache_while_running(app: Starlette) -> None:
+    """Start the cleanup with the server, not on import."""
+    serve = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def lifespan(running: Starlette) -> AsyncIterator[Any]:
+        start_cache_cleanup()
+        async with serve(running) as state:
+            yield state
+
+    app.router.lifespan_context = lifespan
+
+
 def create_app(settings: HostedSettings | None = None) -> Starlette:
     """Build the authenticated ``/mcp`` ASGI application."""
     settings = settings or _hosted_settings()
@@ -168,6 +185,7 @@ def create_app(settings: HostedSettings | None = None) -> Starlette:
     )
     app.add_route("/healthz", healthz, methods=["GET"])
     app.add_middleware(APIKeyMiddleware, api_keys=settings.api_keys)
+    _clean_cache_while_running(app)
     return app
 
 

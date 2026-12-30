@@ -128,7 +128,7 @@ Search snippets are only used to find pages. If a site refuses plain HTTP or nee
 ## Where your data goes
 
 - Search queries go to the search engines, and pages are fetched from your IP address. Tool results go to your MCP client and its model.
-- Footnote sends no telemetry of its own. Pages and search results are cached in `~/.footnote-mcp/`; delete the folder to clear them.
+- Footnote sends no telemetry of its own. Pages and search results are cached in `~/.footnote-mcp/` and deleted after 30 days; delete the folder to clear them sooner.
 - Claims and excerpts stay on your machine with the default check. With `ollama` or `openai` they go to the server you configured.
 - Only `http` and `https` addresses are fetched, never local files. Pages on `localhost` and your private network can be read unless you set `FOOTNOTE_BLOCK_PRIVATE_NETWORK=1`.
 
