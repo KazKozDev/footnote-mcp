@@ -133,6 +133,19 @@ def test_a_successful_response_clears_earlier_failures(monkeypatch):
     assert politeness.BREAKER.is_open("flaky.example") is False
 
 
+def test_get_remembers_a_blocked_url_in_the_negative_cache(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_NEGCACHE_TTL", "60")
+    calls = []
+    monkeypatch.setattr(
+        fetch.http, "get", lambda *a, **k: (calls.append(a[0]), FakeResp(403, ""))[1]
+    )
+
+    assert fetch._get("https://blocked.example/page").status_code == 403
+    with pytest.raises(RuntimeError, match="recently blocked"):
+        fetch._get("https://blocked.example/page")
+    assert len(calls) == 1, "a negative-cached URL must not hit the network again"
+
+
 def test_a_404_is_returned_untouched(monkeypatch):
     slept = []
     monkeypatch.setattr(fetch.http, "get", lambda *a, **k: FakeResp(404, ""))

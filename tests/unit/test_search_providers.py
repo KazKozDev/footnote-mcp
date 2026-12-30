@@ -266,6 +266,41 @@ def test_search_brave_scrape_does_not_call_captcha_string_a_block(monkeypatch, c
     assert "Blocked by anti-bot challenge" not in caplog.text
 
 
+def test_search_bing_skips_requests_while_cooling_down(monkeypatch):
+    calls = []
+    monkeypatch.setenv("FOOTNOTE_BING_COOLDOWN_SECONDS", "30")
+    common._start_provider_cooldown("bing", FakeResp(429))
+    monkeypatch.setattr(common, "_get", lambda *a, **k: calls.append(a[0]) or FakeHtmlResp(""))
+
+    assert search.search_bing("python programming language") == []
+    assert calls == []
+
+
+def test_search_wiby_cools_down_after_refusal(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_WIBY_COOLDOWN_SECONDS", "30")
+    monkeypatch.setattr(discovery, "_get", lambda *a, **k: FakeResp(429))
+
+    assert search.search_wiby("q") == []
+    assert common._provider_on_cooldown("wiby")
+
+
+def test_search_wiby_skips_requests_while_cooling_down(monkeypatch):
+    calls = []
+    monkeypatch.setenv("FOOTNOTE_WIBY_COOLDOWN_SECONDS", "30")
+    common._start_provider_cooldown("wiby", FakeResp(429))
+    monkeypatch.setattr(discovery, "_get", lambda *a, **k: calls.append(a[0]) or FakeResp(200, {}))
+    assert search.search_wiby("q") == []
+    assert calls == []
+
+
+def test_search_marginalia_cools_down_after_refusal(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_MARGINALIA_COOLDOWN_SECONDS", "30")
+    monkeypatch.setattr(discovery, "_get", lambda *a, **k: FakeResp(503))
+
+    assert search.search_marginalia("q") == []
+    assert common._provider_on_cooldown("marginalia")
+
+
 def test_search_http_200_challenge_is_treated_as_a_refusal(monkeypatch):
     challenge = "<html><body><h1>Verify you are human</h1></body></html>"
     monkeypatch.setenv("FOOTNOTE_BING_COOLDOWN_SECONDS", "10")

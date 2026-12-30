@@ -9,7 +9,9 @@ from curl_cffi import requests as http
 from footnote_mcp.infrastructure import http_cache
 from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.infrastructure.rate_limit import (
+    BLOCK_STATUSES,
     BREAKER,
+    NEG_CACHE,
     RATE_LIMITER,
     RETRY_STATUSES,
     domain_of,
@@ -66,6 +68,9 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
     if extra_headers:
         headers.update({str(k): str(v) for k, v in extra_headers.items()})
     domain = domain_of(url)
+    cached_reason = NEG_CACHE.get(url)
+    if cached_reason:
+        raise RuntimeError(f"recently blocked: {cached_reason}")
     last_err = None
     for attempt in range(max_retries + 1):
         RATE_LIMITER.acquire(domain)
@@ -91,6 +96,8 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
         if resp.status_code not in RETRY_STATUSES:
             if resp.status_code < 400:
                 BREAKER.record_success(domain)
+            elif resp.status_code in BLOCK_STATUSES:
+                NEG_CACHE.put(url, f"http_{resp.status_code}")
             return resp
 
         # The server is refusing, not failing. Retrying immediately is what turns a
@@ -101,6 +108,7 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
         wait = server_wait if server_wait > 0 else _backoff(attempt)
         if attempt >= max_retries or wait > _max_retry_sleep():
             BREAKER.record_failure(domain)
+            NEG_CACHE.put(url, f"http_{resp.status_code}")
             log.warning("[FETCH] %s refused with HTTP %s", domain, resp.status_code)
             return resp
         log.info("[FETCH] %s returned HTTP %s; waiting %.1fs", domain, resp.status_code, wait)

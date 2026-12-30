@@ -4,7 +4,12 @@ from urllib.parse import quote, urlencode
 
 from footnote_mcp.infrastructure.fetch import _get
 from footnote_mcp.infrastructure.logging import log
-from footnote_mcp.providers.common import _prepare_source_results
+from footnote_mcp.infrastructure.rate_limit import BLOCK_STATUSES
+from footnote_mcp.providers.common import (
+    _prepare_source_results,
+    _provider_on_cooldown,
+    _start_provider_cooldown,
+)
 
 
 def search_wiby(query, num=None, lang="en", debug=False):
@@ -13,6 +18,9 @@ def search_wiby(query, num=None, lang="en", debug=False):
 
     if num is None:
         num = core.NUM_PER_ENGINE
+
+    if _provider_on_cooldown("wiby"):
+        return []
 
     url = f"https://wiby.me/json/?{urlencode({'q': query})}"
     if debug:
@@ -31,6 +39,8 @@ def search_wiby(query, num=None, lang="en", debug=False):
         return []
 
     if resp.status_code != 200:
+        if resp.status_code == 202 or resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("wiby", resp)
         log.warning("[WIBY] HTTP %s", resp.status_code)
         return []
 
@@ -74,6 +84,9 @@ def search_marginalia(query, num=None, lang="en", debug=False):
     if num is None:
         num = core.NUM_PER_ENGINE
 
+    if _provider_on_cooldown("marginalia"):
+        return []
+
     count = max(1, min(num, 20))
     url = f"https://api.marginalia.nu/public/search/{quote(query, safe='')}?{urlencode({'count': count})}"
     if debug:
@@ -92,6 +105,8 @@ def search_marginalia(query, num=None, lang="en", debug=False):
         return []
 
     if resp.status_code != 200:
+        if resp.status_code == 202 or resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("marginalia", resp)
         log.warning("[MARGINALIA] HTTP %s", resp.status_code)
         return []
 

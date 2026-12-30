@@ -9,6 +9,7 @@ from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers.common import (
     _cached_search,
     _prepare_source_results,
+    _provider_on_cooldown,
     _search_fetch,
     _start_provider_cooldown,
 )
@@ -76,6 +77,9 @@ def search_bing(query, num=None, lang="en", debug=False):
 
     if num is None:
         num = core.NUM_PER_ENGINE
+
+    if _provider_on_cooldown("bing"):
+        return []
 
     sent = _strip_question_frame(query)
     if sent != query:

@@ -4,8 +4,13 @@ import os
 
 from curl_cffi import requests as http
 
+from footnote_mcp.infrastructure.rate_limit import BLOCK_STATUSES
 from footnote_mcp.infrastructure.tls import CA_VERIFY
-from footnote_mcp.providers.common import _prepare_source_results
+from footnote_mcp.providers.common import (
+    _prepare_source_results,
+    _provider_on_cooldown,
+    _start_provider_cooldown,
+)
 
 
 def _normalize_api(items, engine):
@@ -47,6 +52,8 @@ def search_tavily(query, num=10, lang="en", freshness=""):
     key = os.getenv("TAVILY_API_KEY")
     if not key:
         return []
+    if _provider_on_cooldown("tavily"):
+        return []
     payload = {"query": query, "max_results": min(num, 20), "search_depth": "basic"}
     window = _freshness_window(freshness)
     if window:
@@ -59,6 +66,8 @@ def search_tavily(query, num=10, lang="en", freshness=""):
         verify=CA_VERIFY,
     )
     if resp.status_code != 200:
+        if resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("tavily", resp)
         raise RuntimeError(f"tavily HTTP {resp.status_code}")
     results = resp.json().get("results", []) or []
     items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", "")} for r in results]
@@ -68,6 +77,8 @@ def search_tavily(query, num=10, lang="en", freshness=""):
 def search_brave(query, num=10, lang="en", freshness=""):
     key = os.getenv("BRAVE_API_KEY")
     if not key:
+        return []
+    if _provider_on_cooldown("brave"):
         return []
     params = {"q": query, "count": min(num, 20)}
     window = _freshness_window(freshness)
@@ -81,6 +92,8 @@ def search_brave(query, num=10, lang="en", freshness=""):
         verify=CA_VERIFY,
     )
     if resp.status_code != 200:
+        if resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("brave", resp)
         raise RuntimeError(f"brave HTTP {resp.status_code}")
     results = (resp.json().get("web", {}) or {}).get("results", []) or []
     items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("description", "")} for r in results]
@@ -91,6 +104,8 @@ def search_google(query, num=10, lang="en", freshness=""):
     key = os.getenv("GOOGLE_API_KEY")
     cx = os.getenv("GOOGLE_CSE_ID")
     if not (key and cx):
+        return []
+    if _provider_on_cooldown("google"):
         return []
     params = {"key": key, "cx": cx, "q": query, "num": min(num, 10), "hl": lang}
     window = _freshness_window(freshness)
@@ -103,6 +118,8 @@ def search_google(query, num=10, lang="en", freshness=""):
         verify=CA_VERIFY,
     )
     if resp.status_code != 200:
+        if resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("google", resp)
         raise RuntimeError(f"google HTTP {resp.status_code}")
     results = resp.json().get("items", []) or []
     items = [{"title": r.get("title", ""), "url": r.get("link", ""), "snippet": r.get("snippet", "")} for r in results]
@@ -118,6 +135,8 @@ def search_searxng(query, num=10, lang="en"):
     base_url = _searxng_url()
     if not base_url:
         return []
+    if _provider_on_cooldown("searxng"):
+        return []
     resp = http.get(
         f"{base_url}/search",
         params={
@@ -131,6 +150,8 @@ def search_searxng(query, num=10, lang="en"):
         verify=CA_VERIFY,
     )
     if resp.status_code != 200:
+        if resp.status_code in BLOCK_STATUSES:
+            _start_provider_cooldown("searxng", resp)
         raise RuntimeError(f"searxng HTTP {resp.status_code}")
     try:
         results = resp.json().get("results", []) or []
