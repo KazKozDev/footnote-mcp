@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "footnote-mcp"
 version = "0.3.0"
-description = "Web research with verifiable citations — 8 MCP tools for Claude Desktop and Cursor"
+description = "MCP server for web research with verifiable citations"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

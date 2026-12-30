@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.KazKozDev/footnote-mcp",
-  "description": "Web research with verifiable citations — 8 MCP tools for Claude Desktop and Cursor",
+  "description": "MCP server for web research with verifiable citations",
   "title": "footnote-mcp",
   "version": "0.3.0",
   "repository": {
