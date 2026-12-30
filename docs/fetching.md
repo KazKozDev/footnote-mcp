@@ -20,8 +20,10 @@ JavaScript-rendered pages.
 | Env var | Default | Purpose |
 |---------|---------|---------|
 | `FOOTNOTE_BROWSER_FALLBACK` | `1` | Escalate blocked/JS pages to headless Chromium. |
+| `FOOTNOTE_BROWSER_TIMEOUT` | `25` | Seconds to wait for a page in Chromium. |
 | `FOOTNOTE_BLOCK_PRIVATE_NETWORK` | `0`; `1` on the hosted server | Refuse URLs, redirects and page requests that lead to non-public addresses. |
 | `FOOTNOTE_PROXIES` | _(none)_ | Comma-separated proxy URLs; sticky per domain with health tracking. |
+| `FOOTNOTE_PROXY_COOLDOWN` | `300` | Seconds to rest a proxy after it fails. |
 | `FOOTNOTE_SCRAPE_API` | _(none)_ | `firecrawl` or `scrapingbee` (needs the matching API key). |
 | `FOOTNOTE_DOMAIN_RPS` / `_BURST` | `3` / `5` | Per-domain rate limit (token bucket). |
 | `FOOTNOTE_BREAKER_THRESHOLD` / `_COOLDOWN` | `5` / `120` | Per-domain circuit breaker. |

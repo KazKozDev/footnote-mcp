@@ -62,7 +62,7 @@ def _result_match_score(query: str, title: str, aliases: list[str] | None = None
     title_normalized, title_terms = _normalized_terms(title)
     alias_text = " ".join(aliases or [])
     alias_normalized, alias_terms = _normalized_terms(alias_text)
-    description_normalized, description_terms = _normalized_terms(description)
+    _, description_terms = _normalized_terms(description)
     if not query_terms:
         return 0.0
 

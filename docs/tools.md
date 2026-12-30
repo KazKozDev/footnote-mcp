@@ -46,7 +46,9 @@ tables), `max_links` (50 HTML links), `lang` for PDF OCR and `use_cache` for cac
 
 - **verify_claim** compares `claim` with `source_excerpt`. The default `auto` backend
   works offline and can return `needs_review`. Other options are `heuristic`, `ollama`,
-  `local_nli` and `openai`.
+  `local_nli` and `openai`. `FOOTNOTE_ENTAILMENT_MODEL` picks the model for `ollama`
+  (`qwen2.5:7b` by default) and `openai`; the latter calls the OpenAI-compatible server at
+  `FOOTNOTE_OPENAI_BASE_URL` with an optional `FOOTNOTE_OPENAI_API_KEY`.
 - **corroborate_claim** takes a `claim` and an array of `excerpts` with `source_url`
   and `text`. It reports each verdict and counts distinct supporting hosts.
 - **locate_claim_span** takes `claim` and `source_text`. It returns ranked passages
@@ -69,6 +71,10 @@ The old browser-session tool named `web_extract` accepted element references.
 The new tool requires a URL. Manual browser controls, recipe execution, custom
 authenticated requests, crawling, cache editing, time-series utilities and exports
 are no longer MCP operations.
+
+Set `FOOTNOTE_LOG_LEVEL` (`WARNING` by default) for more output on stderr, and
+`FOOTNOTE_EXTRACTION_DUMP` to a file path to record deep-search extraction for debugging.
+The dump contains whole source documents.
 
 For local diagnostics use `footnote-mcp health` or `footnote-mcp debug-report run.json`.
 The report accepts an object containing `task` and optional `requirements`, `search_memory`,

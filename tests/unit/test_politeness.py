@@ -50,13 +50,6 @@ def test_retry_after_is_capped():
     assert politeness.retry_after_seconds(resp, cap=60.0) == 60.0
 
 
-def test_is_block_error_matches_refusal_statuses_only():
-    assert politeness.is_block_error("HTTP 429") is True
-    assert politeness.is_block_error("HTTP 403") is True
-    assert politeness.is_block_error("HTTP 404") is False
-    assert politeness.is_block_error(None) is False
-
-
 # ── item 1: the limiter sits in _get, so nothing can route around it ──
 
 def test_every_get_takes_a_token_for_its_domain(monkeypatch):

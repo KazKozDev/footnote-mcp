@@ -61,14 +61,6 @@ def retry_after_seconds(response=None, default: float = 0.0, cap: float = 3600.0
     return max(0.0, min(seconds, cap))
 
 
-def is_block_error(error) -> bool:
-    """True when a ``fetch_page``-style error string reports a refusal status."""
-    text = str(error or "").lower()
-    if not text:
-        return False
-    return any(f"http {status}" in text for status in BLOCK_STATUSES)
-
-
 class DomainRateLimiter:
     """Token-bucket limiter per domain. rps<=0 disables pacing."""
 
