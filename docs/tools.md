@@ -1,85 +1,75 @@
-# Tool reference
+# Footnote tool reference
 
-45 tools, all over stdio MCP. Counted from `list_tools()` in
-[`src/footnote_mcp/server.py`](../src/footnote_mcp/server.py).
+The stdio and HTTP servers expose the same eight tools. Set `FOOTNOTE_TOOLS` to a
+comma-separated subset to restrict both listing and calls. Restart the server after changes.
 
-## Discovery and reading (12)
+## Results in 0.3.0
 
-| Tool | Description |
-|------|-------------|
-| `web_search` | Configured providers plus zero-key Bing, DuckDuckGo, Brave, and Wiby; Marginalia is explicit-only. Snippets are discovery only. |
-| `web_search_recent` | Search restricted to a recency window (day/week/month/year). |
-| `web_deep_search` | Iteratively close evidence gaps across web/papers/encyclopedia/GitHub/archive sources; extracts tables/files, verifies individual facts, and returns an evidence ledger plus diagnostic funnel. |
-| `web_read` | Fetch one URL, extract text, classify source quality, persist cache metadata. |
-| `papers_search` | Search Crossref and arXiv through one normalized, zero-key paper contract. |
-| `encyclopedia_search` | Search Wikipedia/Wikidata entities or run read-only Wikidata SPARQL. |
-| `github_search` | Search public repositories, issues, code, or commits; authentication is optional. |
-| `archive_search` | Find URL captures through Wayback Machine and Common Crawl, optionally extracting archived text. |
-| `web_archive_fetch` | Find the closest Wayback Machine snapshot for a dead/changed URL. |
-| `web_fetch_authenticated` | Fetch a page that needs cookies or custom headers. |
-| `web_crawl` | Breadth-first crawl from a start URL, on-host by default. |
-| `generate_search_queries` | Generate operator queries (`site:`, `filetype:csv`, API/data-table variants). |
+Each tool advertises an `outputSchema` and returns `structuredContent` plus a JSON
+text representation. Additional fields vary by source and file format. The SDK
+sets `isError` for invalid arguments and failed calls. An empty search, a contradiction,
+or an inconclusive verdict can still be a successful call. Inspect `needs_review`
+when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 
-## Structured data (9)
+## Find sources
 
-| Tool | Description |
-|------|-------------|
-| `web_extract_tables` | Parse HTML tables into `columns`/`rows` with source-URL provenance. |
-| `web_detect_downloads` | Detect linked CSV/TSV/XLS/XLSX/PDF/JSON/XML files. |
-| `web_parse_file` | Download and parse CSV/TSV/XLS/XLSX/PDF/JSON. |
-| `web_fetch_json` | Fetch direct API/JSON endpoints into parsed JSON. |
-| `check_date_completeness` | Validate required date coverage (day/week/month). |
-| `resolve_units` | Detect currencies, currency pairs, measurement units. |
-| `validate_unit_rows` | Reject rows with incompatible units or currency pairs. |
-| `reconcile_time_series` | Align series on a key, compute deltas, flag missing keys/outliers. |
-| `export_dataset` | Write consolidated rows to a `csv`/`xlsx`/`json` file. |
+- **web_search** requires `query`. The default `source="web"` accepts `freshness`
+  (`day`, `week`, `month` or `year`), `provider` and `semantic`. Use `num` to limit
+  results and `lang` to select a language. Results include source classifications.
+  Search snippets are for discovery. Read the source before verifying a claim.
+- **web_deep_search** requires `query`. Use `sources` to choose among `web`, `papers`,
+  `encyclopedia`, `github` and `archive`, or omit it for automatic routing.
+  `max_iterations` and `max_fetch` control the research budget.
+- **web_archive** takes a `url` or host pattern. Choose `source="wayback"` or
+  `"common_crawl"`, or omit it for both. Use `timestamp` (YYYYMMDD or YYYYMMDDhhmmss)
+  to target a Wayback capture. Set `fetch_text=true` to retrieve archived text.
 
-`check_date_completeness` supports the calendars `calendar`, `business_day`, `crypto_24_7`,
-`forex_weekday`, `us_business_day`, and `ru_business_day` (pass explicit `holidays` for
-source-specific ones; the `us_`/`ru_` variants use the optional `holidays` package).
+| Specialized web_search source | Options |
+|---|---|
+| `papers` | Search Crossref and arXiv together, or choose `crossref` or `arxiv` directly. |
+| `encyclopedia` | Search Wikipedia and Wikidata together, or choose `wikipedia` or `wikidata`. Wikidata accepts a read-only `sparql` query. |
+| `github` | Set `kind` to `repositories` (default), `issues`, `code` or `commits`. |
 
-## Source quality and verification (8)
+## Read and extract
 
-| Tool | Description |
-|------|-------------|
-| `classify_source` | Classify official / aggregator / blog / forum / interactive / blocked / error. |
-| `evidence_entailment` | Strict claim-vs-source checker. `auto` (default) and `heuristic` are deterministic and offline; where `auto` is unsure it returns `needs_review` plus matched spans rather than escalating. `ollama` and `local_nli` are explicit opt-ins. |
-| `corroborate_claim` | Triangulate a claim across excerpts (corroborated / conflicting / single_source / …). |
-| `locate_claim_span` | Locate supporting sentence(s) with char offsets and a containment score. |
-| `source_cache_get` / `source_cache_put` | Inspect and write persistent source-cache entries. |
-| `build_research_debug_report` | Compact report of queries, URLs, source quality, verification gaps. |
-| `startup_health_check` | Check parser, OCR, browser, and cache dependencies. |
+**web_read** takes a `url` and returns extracted text, title, publication date when
+available, source classification and fetch diagnostics. Chromium fallback is automatic
+when installed and enabled. Use `use_cache=false` to request fresh content.
 
-## Controlled extraction recipes (6)
+**web_extract** takes a `url`. By default it detects the response format using headers,
+content and the URL. To override detection set `format` to `html`, `csv`, `tsv`, `xls`,
+`xlsx`, `pdf` or `json`. HTML returns both `tables` and `downloads`. Pass a download URL
+back to the same tool to parse it. Use `max_rows` (200 by default), `max_tables` (8 HTML
+tables), `max_links` (50 HTML links), `lang` for PDF OCR and `use_cache` for cache reads.
 
-When generic parsers fail, synthesize a sandboxed parser:
+## Check evidence
 
-| Tool | Description |
-|------|-------------|
-| `tool_spec_propose` | Propose a task-specific extraction recipe spec. |
-| `tool_code_generate` | Generate a starter `extract(source_text, input_payload)` recipe. |
-| `tool_code_validate` | Validate recipe code against a static safety allowlist. |
-| `tool_code_run_sandboxed` | Run validated code in a limited subprocess (JSON output only). |
-| `tool_promote` | Save a validated recipe as reusable memory (no server edit). |
-| `recipe_registry` | Manage promoted recipes: `list` / `get` / `run` / `delete`. |
+- **verify_claim** compares `claim` with `source_excerpt`. The default `auto` backend
+  works offline and can return `needs_review`. Other options are `heuristic`, `ollama`,
+  `local_nli` and `openai`.
+- **corroborate_claim** takes a `claim` and an array of `excerpts` with `source_url`
+  and `text`. It reports each verdict and counts distinct supporting hosts.
+- **locate_claim_span** takes `claim` and `source_text`. It returns ranked passages
+  with character offsets. Set `max_spans` to limit results.
 
-Recipe code may import only `csv`, `datetime`, `html`, `json`, `math`, `re`, and
-`statistics`; `__import__`, `eval`, `exec`, `compile`, `open`, `getattr`, `setattr`,
-`globals`, `locals`, `vars`, `input`, and `breakpoint` are rejected by the validator
-([`tools_data/sandbox.py`](../src/footnote_mcp/tools_data/sandbox.py)).
+## Migration
 
-A standalone DuckDuckGo scraper kept as a CLI experiment lives in
-[`scripts/ddg_scraper.py`](../scripts/ddg_scraper.py); it is not packaged and
-the server does not use it.
+Update saved prompts and `FOOTNOTE_TOOLS` lists. The previous names are no longer
+registered. Remove `FOOTNOTE_PROFILE` and the `--headed` argument.
 
-## Browser fallback (10)
+| Previous call | Current call |
+|---|---|
+| `web_search_recent` | `web_search` with an explicit `freshness` window |
+| `papers_search`, `encyclopedia_search`, `github_search` | `web_search` with the corresponding `source` |
+| `web_extract_tables`, `web_detect_downloads`, `web_parse_file`, `web_fetch_json` | `web_extract(url=...)`. The HTML link count is now `download_count`. |
+| `archive_search`, `web_archive_fetch` | `web_archive`. For a Wayback snapshot use `source="wayback"` and `fetch_text=true`. |
+| `evidence_entailment` | `verify_claim` |
 
-A controlled Chromium session for JS-heavy or interactive pages:
+The old browser-session tool named `web_extract` accepted element references.
+The new tool requires a URL. Manual browser controls, recipe execution, custom
+authenticated requests, crawling, cache editing, time-series utilities and exports
+are no longer MCP operations.
 
-| Tool | Description |
-|------|-------------|
-| `web_navigate` · `web_snapshot` · `web_click` · `web_type` · `web_extract` · `web_scroll` | Drive a page via stable element refs. |
-| `browser_set_date_range` · `browser_extract_tables` · `browser_extract_tables_for_date_range` | Set a date range, submit, extract visible tables. |
-| `web_screenshot` | Save a PNG and optionally OCR text locked inside the image. |
-
-Pass `--headed` to `footnote-mcp` to watch the browser tier work.
+For local diagnostics use `footnote-mcp health` or `footnote-mcp debug-report run.json`.
+The report accepts an object containing `task` and optional `requirements`, `search_memory`,
+`sources` and `verification`. Use `-` for stdin.

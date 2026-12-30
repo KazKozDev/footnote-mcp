@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
 .DS_Store
 
 debug_bing.html
@@ -21,7 +22,3 @@ benchmarks/results/
 # Media binaries
 *.mov
 *.mp4
-
-
-# Standalone antibloc_ddg CLI log
-duckduckgo_search.log

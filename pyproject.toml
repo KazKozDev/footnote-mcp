@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "footnote-mcp"
-version = "0.2.6"
-description = "Web research MCP server with claim verification — 45 tools for Claude Desktop and Cursor"
+version = "0.3.0"
+description = "Web research with verifiable citations — 8 MCP tools for Claude Desktop and Cursor"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 keywords = ["mcp", "model-context-protocol", "web-research", "scraping", "fact-checking", "browser-automation"]
@@ -17,7 +17,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Internet :: WWW/HTTP",
@@ -27,7 +26,9 @@ classifiers = [
 ]
 
 dependencies = [
-    "mcp>=1.26.0,<2",
+    "mcp>=2.4.1,<3",
+    "starlette>=1,<2",
+    "pydantic>=2.12,<3",
     "uvicorn>=0.30",
     "ollama>=0.4",
     "playwright>=1.49",
@@ -40,17 +41,21 @@ dependencies = [
     "xlrd>=2.0",
     "pdfplumber>=0.11",
     "pytesseract>=0.3",
-    "holidays>=0.60",
 ]
 
+[dependency-groups]
+dev = ["pytest>=8", "pyright>=1.1", "ruff>=0.12"]
+
 [project.optional-dependencies]
+embed = ["transformers>=4.45", "torch>=2.0"]
+nli = ["transformers>=4.45", "torch>=2.0"]
 benchmark = [
     "huggingface-hub>=0.30",
     "pyarrow>=18,<22",
 ]
 
 [project.scripts]
-footnote-mcp = "footnote_mcp:cli"
+footnote-mcp = "footnote_mcp.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/KazKozDev/footnote-mcp"
@@ -65,7 +70,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-asyncio_default_fixture_loop_scope = "function"
 markers = [
     "live: requires external network/search engines",
 ]
@@ -75,3 +79,14 @@ filterwarnings = [
     "ignore:builtin type swigvarlink has no __module__ attribute:DeprecationWarning",
     "ignore:`torch\\.jit\\.interface` is deprecated.*:DeprecationWarning",
 ]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

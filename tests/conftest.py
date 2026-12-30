@@ -9,7 +9,8 @@ allow_* flags).
 
 import pytest
 
-from footnote_mcp import scraper, search
+from footnote_mcp.infrastructure import browser as scraper
+from footnote_mcp.providers import common as search
 
 
 @pytest.fixture(autouse=True)

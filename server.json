@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.KazKozDev/footnote-mcp",
-  "description": "Web research MCP server with claim verification — 45 tools for Claude Desktop and Cursor",
+  "description": "Web research with verifiable citations — 8 MCP tools for Claude Desktop and Cursor",
   "title": "footnote-mcp",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "repository": {
     "url": "https://github.com/KazKozDev/footnote-mcp",
     "source": "github",
@@ -14,14 +14,14 @@
     {
       "registryType": "pypi",
       "identifier": "footnote-mcp",
-      "version": "0.2.6",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       }
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/kazkozdev/footnote-mcp:0.2.6",
+      "identifier": "ghcr.io/kazkozdev/footnote-mcp:0.3.0",
       "transport": {
         "type": "stdio"
       }

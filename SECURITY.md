@@ -15,31 +15,21 @@ older ones.
 
 ## Where the risk actually is
 
-This is not a passive library. It fetches arbitrary URLs, drives a browser, executes
-model-generated code, and can be exposed over HTTP. Reports touching these are especially
-welcome:
+The server fetches arbitrary URLs, drives a browser and can be exposed over HTTP.
 
-- **Generated extraction recipes.** `tool_code_run_sandboxed` executes model-written code in a
-  subprocess. A static validator allows only `csv`, `datetime`, `html`, `json`, `math`, `re`
-  and `statistics`, and rejects `__import__`, `eval`, `exec`, `compile`, `open`, `getattr`,
-  `setattr`, `globals`, `locals`, `vars`, `input` and `breakpoint`. Anything that reaches the
-  filesystem, the network or the parent process through that validator is a vulnerability.
 - **The hosted HTTP server.** Authentication, the per-user API keys in `FOOTNOTE_MCP_API_KEYS`,
   the rate limiter, and the public-host and `Origin` checks that guard against DNS rebinding.
 - **Fetching and the browser tier.** Anything that turns a fetched page into code execution,
   a local file read, or a request to an address the caller did not ask for — SSRF into a
   private network included.
-- **Cached data.** The source cache under `~/.footnote-mcp/` holds fetched pages, and the
-  browser tier can carry cookies supplied to `web_fetch_authenticated`.
+- **Cached data.** The source cache under `~/.footnote-mcp/` holds fetched pages and extracted data.
 
 ## Known boundaries, not vulnerabilities
 
 These are documented design limits. Reports that restate them will be closed as such, though
 a concrete bypass of one is a real finding:
 
-- The recipe validator is an import allowlist and a timed subprocess, not a hardened sandbox.
-  Treat the models feeding it as you would any untrusted code source.
 - The hosted server keeps rate limits in memory; they reset when the instance restarts.
 - Search results and page content come from the open web. Nothing verifies that a site is
-  honest — that is what `evidence_entailment` and `corroborate_claim` are for, and they judge
+  honest — that is what `verify_claim` and `corroborate_claim` are for, and they judge
   whether a source supports a claim, not whether the source is telling the truth.

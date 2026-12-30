@@ -49,10 +49,10 @@ The public MCP surface is organized by user intent rather than by HTTP API:
 
 | Intent tool | Backends | Routing notes |
 |-------------|----------|---------------|
-| `papers_search` | Crossref + arXiv | `source=auto` queries both; force either backend when needed. |
-| `encyclopedia_search` | Wikipedia + Wikidata | Entity search by default; optional read-only SPARQL for structured facts. |
-| `github_search` | GitHub REST search | Public zero-key requests work at GitHub's unauthenticated rate limit; `GITHUB_TOKEN` is optional. |
-| `archive_search` | Wayback + Common Crawl | Accepts a URL/host pattern. `fetch_text=true` attempts archived-content extraction. |
+| `web_search(source="papers")` | Crossref + arXiv | Select `crossref` or `arxiv` for a single index. |
+| `web_search(source="encyclopedia")` | Wikipedia + Wikidata | Entity search by default; optional read-only SPARQL for structured facts. |
+| `web_search(source="github")` | GitHub REST search | Public zero-key requests work at GitHub's unauthenticated rate limit; `GITHUB_TOKEN` is optional. |
+| `web_archive` | Wayback + Common Crawl | Accepts a URL/host pattern. `fetch_text=true` attempts archived-content extraction. |
 
 All four return `title`, `url`, `snippet`, `published`, `authors`, `source`, and
 `source_type` where those fields apply.
@@ -62,6 +62,11 @@ All four return `title`, `url`, `snippet`, `published`, `authors`, `source`, and
 `web_deep_search` is a separate, slower research loop. It accepts an optional `sources`
 array (`web`, `papers`, `encyclopedia`, `github`, `archive`); with an empty array it always
 uses general web discovery and adds specialized sources when the query signals their intent.
+
+For a single definition question in English or Russian, the server can extract a direct
+statement such as “Paris is the capital of France” without a model. This also applies when
+the model returns no candidates. The evidence records `extraction_method: direct_match` in
+its provenance. These matches are literal and cannot establish a complete list.
 
 Set `model` (or `FOOTNOTE_RESEARCH_MODEL`) to enable requirement decomposition, gap-specific
 query planning, and strict fact extraction. It maintains a serializable research state and
@@ -81,7 +86,7 @@ order is returned.
 The weights are the same either way; only the runtime differs. `FOOTNOTE_EMBED_BACKEND=ollama`
 talks to a running daemon, which costs nothing extra where one is already installed.
 `local` loads `BAAI/bge-m3` through transformers inside the server process — install
-`requirements-embed.txt` first. That path needs no daemon, which makes it the only one that
+`pip install 'footnote-mcp[embed]'` first. That path needs no daemon, which makes it the only one that
 works in the Docker image or on a hosted instance. `auto` (the default) tries the daemon and
 falls back to in-process. Model name: `FOOTNOTE_EMBED_MODEL` (default `bge-m3`, mapped to
 `BAAI/bge-m3` for the in-process backend).

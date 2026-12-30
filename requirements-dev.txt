@@ -1,4 +1,0 @@
-# Development dependencies (tests + type checking)
--r requirements.txt
-pytest>=8.0
-pyright>=1.1

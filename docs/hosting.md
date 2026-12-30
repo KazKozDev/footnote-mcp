@@ -1,7 +1,7 @@
 # Hosted MCP endpoint (Render)
 
 The repository includes an authenticated Streamable HTTP deployment
-([`http_server.py`](../src/footnote_mcp/http_server.py), [`render.yaml`](../render.yaml)).
+([`transport/http.py`](../src/footnote_mcp/transport/http.py), [`render.yaml`](../render.yaml)).
 The local stdio command remains the recommended option; the hosted endpoint is for MCP
 clients that support remote servers.
 

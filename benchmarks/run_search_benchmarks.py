@@ -30,15 +30,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+from rank_bm25 import BM25Okapi
 
-from footnote_mcp.extract import chunk_text  # noqa: E402
-from footnote_mcp.deep_research import ResearchBudget, run_deep_research  # noqa: E402
-from footnote_mcp.rerank import _tokenize, rerank_chunks  # noqa: E402
-from footnote_mcp.tools_data.entailment import _extract_json_object  # noqa: E402
-from footnote_mcp.tools_search import discover_sources  # noqa: E402
-from rank_bm25 import BM25Okapi  # noqa: E402
+from footnote_mcp.extraction.html import chunk_text
+from footnote_mcp.research.models import ResearchBudget
+from footnote_mcp.research.pipeline import run_deep_research
+from footnote_mcp.research.ranking import _tokenize, rerank_chunks
+from footnote_mcp.tools.search import discover_sources
+from footnote_mcp.verification.entailment import _extract_json_object
+
+ROOT = Path(__file__).resolve().parent.parent
 
 BROWSECOMP_CANARY = (
     "BENCHMARK DATA SHOULD NEVER APPEAR AS PLAIN TEXT ONLINE. "

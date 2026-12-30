@@ -14,14 +14,14 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from footnote_mcp.tools_data.entailment import evidence_entailment  # noqa: E402
-from footnote_mcp.tools_extra import corroborate_claim, locate_claim_span  # noqa: E402
+from footnote_mcp.verification.corroboration import corroborate_claim
+from footnote_mcp.verification.entailment import evidence_entailment  # noqa: E402
+from footnote_mcp.verification.spans import locate_claim_span  # noqa: E402
 
 CASES_PATH = Path(__file__).resolve().parent / "entailment_cases.json"
 

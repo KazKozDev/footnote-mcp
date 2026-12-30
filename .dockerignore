@@ -9,3 +9,13 @@ __pycache__/
 tests/
 benchmarks/REPORT.md
 .DS_Store
+.ruff_cache/
+.claude/
+.serena/
+build/
+dist/
+benchmarks/results/
+assets/*.mov
+assets/*.mp4
+debug_bing.html
+debug_ddg.html

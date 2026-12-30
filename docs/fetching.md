@@ -1,7 +1,7 @@
 # Fetching, anti-bot ladder, and politeness
 
 `web_read` fetches through an escalation ladder
-([`scraper.py`](../src/footnote_mcp/scraper.py)): the cheapest method runs first and escalates
+([`infrastructure/browser.py`](../src/footnote_mcp/infrastructure/browser.py)): the cheapest method runs first and escalates
 only when a result looks blocked or empty. A block/quality detector decides when to escalate;
 a per-domain rate limiter, circuit breaker, and negative cache keep it polite. The tier used
 and the full attempt trace come back in `fetch_tier` / `scrape_tiers`.
@@ -34,19 +34,16 @@ Search requests use the same ladder in a reduced form: a refused search page is
 retried through a proxy, and for Bing and Brave rendered in Chromium. See
 [search-backends.md](search-backends.md#surviving-a-rate-limit).
 
-The rate limit, circuit breaker, and negative cache apply to **every** outbound request, not
-only to pages fetched through the ladder: they live in
-[`politeness.py`](../src/footnote_mcp/politeness.py) and are taken inside `fetch._get`, which
-each tool's HTTP call funnels through. A `429` or `503` is waited out (honoring `Retry-After`)
-rather than retried immediately; `web_crawl` stops at the first refusal; and parallel fetching
-runs across hosts, never several workers at one host.
+The HTTP fetcher uses [per-domain rate limits](../src/footnote_mcp/infrastructure/rate_limit.py)
+and honors `Retry-After` on 429 and 503 responses. The browser fallback ladder checks the circuit
+breaker and remembers blocked URLs for the configured timeout.
 
 ## Runtime data
 
 ```text
 ~/.footnote-mcp/source_cache/        # persistent page cache (with provenance)
 ~/.footnote-mcp/source_cache/http/   # ETag/Last-Modified bodies for conditional requests
-~/.footnote-mcp/research_memory.json # persistent research memory
+~/.footnote-mcp/search_cache/        # search engine results
 ```
 
 Override the cache location with `FOOTNOTE_SOURCE_CACHE=/path/to/cache footnote-mcp`.
