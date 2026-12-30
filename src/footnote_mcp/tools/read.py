@@ -25,15 +25,15 @@ def web_read(url: str, lang: str = "en", use_cache: bool = True) -> dict:
     pub_date = res.get("pub_date")
     if not html:
         error = res.get("error") or "Empty response body"
-        result = {
+        # A failed fetch is transient (TLS, rate limit, blocked tier); caching it
+        # forever would make one bad attempt poison every later read of this URL.
+        return {
             "url": url,
             "error": error,
             "source_type": classify_source(url, text_sample=error),
             "fetch_tier": res.get("tier"),
             "scrape_tiers": res.get("tiers_tried"),
         }
-        _write_cache(url, {"web_read": result, "fetch_error": error, "source_quality": result["source_type"]})
-        return result
 
     fetched_url = res.get("final_url") or url
     text = extract_content(html, url=fetched_url)

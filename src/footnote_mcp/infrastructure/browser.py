@@ -26,6 +26,7 @@ import threading
 import time
 from urllib.parse import urlparse
 
+import certifi
 from bs4 import BeautifulSoup
 from curl_cffi import requests as http
 
@@ -238,6 +239,7 @@ def _scrape_external(url, lang="en"):
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
             json={"url": url, "formats": ["html"]},
             timeout=60,
+            verify=certifi.where(),
         )
         if resp.status_code != 200:
             return None, resp.status_code, f"firecrawl HTTP {resp.status_code}"
@@ -252,6 +254,7 @@ def _scrape_external(url, lang="en"):
             "https://app.scrapingbee.com/api/v1/",
             params={"api_key": key, "url": url, "render_js": "true"},
             timeout=60,
+            verify=certifi.where(),
         )
         if resp.status_code != 200:
             return None, resp.status_code, f"scrapingbee HTTP {resp.status_code}"

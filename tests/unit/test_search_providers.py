@@ -612,11 +612,11 @@ def test_a_recency_window_is_translated_per_provider(monkeypatch):
     monkeypatch.setenv("BRAVE_API_KEY", "k")
     seen = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
         seen["tavily"] = (json or {}).get("time_range")
         return FakeJsonResp({"results": []})
 
-    def fake_get(url, headers=None, params=None, timeout=None):
+    def fake_get(url, headers=None, params=None, timeout=None, **kwargs):
         seen["brave"] = (params or {}).get("freshness")
         return FakeJsonResp({"web": {"results": []}})
 
@@ -633,7 +633,7 @@ def test_no_recency_window_leaves_provider_requests_untouched(monkeypatch):
     monkeypatch.setenv("TAVILY_API_KEY", "k")
     seen = {}
 
-    def fake_post(url, headers=None, json=None, timeout=None):
+    def fake_post(url, headers=None, json=None, timeout=None, **kwargs):
         seen["payload"] = json or {}
         return FakeJsonResp({"results": []})
 

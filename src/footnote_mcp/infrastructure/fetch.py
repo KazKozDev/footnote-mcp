@@ -4,6 +4,7 @@ import os
 import random
 import time
 
+import certifi
 from curl_cffi import requests as http
 
 from footnote_mcp.infrastructure import http_cache
@@ -77,6 +78,7 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
                 timeout=timeout,
                 allow_redirects=True,
                 proxies=proxies,
+                verify=certifi.where(),
             )
         except Exception as exc:
             last_err = exc

@@ -140,7 +140,7 @@ def test_web_read_bypasses_cache_when_requested(monkeypatch):
     assert calls["count"] == 1
 
 
-def test_web_read_caches_error_and_empty(monkeypatch):
+def test_web_read_does_not_cache_error_and_empty(monkeypatch):
     writes = []
     monkeypatch.setattr(read, "_read_cache", lambda url: None)
     monkeypatch.setattr(read, "_write_cache", lambda url, payload: writes.append((url, payload)))
@@ -148,12 +148,12 @@ def test_web_read_caches_error_and_empty(monkeypatch):
     monkeypatch.setattr(read, "fetch_page", lambda url, lang="en": (url, None, None, "HTTP 500"))
     error = read.web_read("https://example.com/error")
     assert error["error"] == "HTTP 500"
-    assert writes[-1][1]["fetch_error"] == "HTTP 500"
+    assert writes == []
 
     monkeypatch.setattr(read, "fetch_page", lambda url, lang="en": (url, "", None, None))
     empty = read.web_read("https://example.com/empty")
     assert empty["error"] == "Empty response body"
-    assert writes[-1][1]["fetch_error"] == "Empty response body"
+    assert writes == []
 
 
 def test_web_search_freshness(monkeypatch):
