@@ -12,6 +12,7 @@ from typing import Any
 from footnote_mcp.research.models import (
     _MONTHS,
     _SUPPORTING_STEP,
+    DEFINITION_QUESTION_RE,
     JSONCall,
     ResearchRequirement,
     ResearchState,
@@ -249,7 +250,9 @@ def _plan_gap_queries(
             else:
                 parts = [requirement.subject, requirement.metric, requirement.period, requirement.text]
                 base = " ".join(dict.fromkeys(part.strip() for part in parts if part.strip()))
-                query = f"{base} official data table pdf csv".strip()
+                # Asking for data files buries the encyclopedia pages that define a term.
+                is_definition = DEFINITION_QUESTION_RE.fullmatch(base)
+                query = base if is_definition else f"{base} official data table pdf csv".strip()
             if query not in state.queries and (requirement.id, query) not in planned:
                 planned.append((requirement.id, query))
         return planned[:limit]

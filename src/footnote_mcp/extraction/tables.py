@@ -42,9 +42,13 @@ def _table_to_rows(table) -> dict:
 
 def _html_tables(soup: BeautifulSoup, max_tables: int, max_rows: int) -> list[dict]:
     tables = []
-    for idx, table in enumerate(soup.find_all("table")[:max_tables], 1):
+    for idx, table in enumerate(soup.find_all("table"), 1):
+        if len(tables) >= max_tables:
+            break
         parsed = _table_to_rows(table)
         total_rows = len(parsed["rows"])
+        if not total_rows:  # layout or legend, nothing to return
+            continue
         parsed["table_index"] = idx
         parsed["rows"] = parsed["rows"][:max_rows]
         parsed["row_count"] = len(parsed["rows"])

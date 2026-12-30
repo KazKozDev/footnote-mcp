@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers.common import (
     _cached_search,
+    _element_text,
     _prepare_source_results,
     _provider_on_cooldown,
     _search_fetch,
@@ -133,25 +134,25 @@ def search_bing(query, num=None, lang="en", debug=False):
         a = li.select_one("h2 a") or li.select_one("a[href]")
         if not a or not a.get("href", ""):
             continue
-        title = a.get_text(strip=True)
+        title = _element_text(a)
         link = a["href"]
         snippet = ""
         for sel in ["div.b_caption p", "p.b_lineclamp2", "p.b_lineclamp3", "p.b_lineclamp4", "div.b_caption .b_snippet"]:
             el = li.select_one(sel)
             if el:
-                snippet = el.get_text(" ", strip=True)
+                snippet = _element_text(el)
                 break
         if not snippet:
             cap = li.select_one("div.b_caption")
             if cap:
-                snippet = cap.get_text(" ", strip=True)[:300]
+                snippet = _element_text(cap)[:300]
         _add(title, link, snippet)
 
     if not results:
         for h2 in soup.select("h2"):
             a = h2.select_one("a[href]")
             if a and a.get("href", ""):
-                _add(a.get_text(strip=True), a["href"])
+                _add(_element_text(a), a["href"])
 
     had_parsed_results = bool(results)
     results = _prepare_source_results(query, results, "bing")

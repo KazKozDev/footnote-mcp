@@ -48,6 +48,9 @@ from footnote_mcp.infrastructure.url_guard import (
     private_network_blocked,
 )
 
+# Chromium renders an error page like any other, but it is not the page asked for.
+_MISSING_STATUSES = (404, 410)
+
 _UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
@@ -233,7 +236,10 @@ class BrowserRenderer:
                         context.add_init_script("Object.defineProperty(navigator,'webdriver',{get:()=>undefined})")
                         responses = _guard_context(context) if guarded else []
                         page = context.new_page()
-                        page.goto(url, wait_until="domcontentloaded", timeout=int(timeout * 1000))
+                        response = page.goto(url, wait_until="domcontentloaded", timeout=int(timeout * 1000))
+                        if response and response.status in _MISSING_STATUSES:
+                            reply.put((None, response.status, f"HTTP {response.status}"))
+                            continue
                         try:
                             page.wait_for_load_state("networkidle", timeout=4000)
                         except Exception:

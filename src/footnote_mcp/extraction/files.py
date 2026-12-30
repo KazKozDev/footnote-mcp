@@ -22,9 +22,11 @@ from footnote_mcp.infrastructure.fetch import _get
 
 def _fetch_bytes(
     url: str, lang: str = "en", timeout: float = 20, deadline: float | None = None,
+    extra_headers: dict | None = None,
 ) -> tuple[bytes | None, str, str | None]:
     try:
-        resp = _get(url, lang=lang, timeout=_remaining_timeout(timeout, deadline), max_retries=1)
+        resp = _get(url, lang=lang, timeout=_remaining_timeout(timeout, deadline), max_retries=1,
+                    extra_headers=extra_headers)
         content_type = resp.headers.get("content-type", "")
         if resp.status_code != 200:
             return None, content_type, f"HTTP {resp.status_code}"
@@ -113,7 +115,10 @@ def web_extract(
         if cached and cached.get("options") == options:
             return {**cached["result"], "cached": True}
 
-    response = _get(url, lang=lang, timeout=35, max_retries=1)
+    try:
+        response = _get(url, lang=lang, timeout=35, max_retries=1)
+    except Exception as exc:
+        return {"url": url, "error": str(exc)}
     if response.status_code != 200:
         return {"url": url, "error": f"HTTP {response.status_code}"}
     final_url = str(response.url or url)

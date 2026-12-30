@@ -12,8 +12,10 @@ def _empty(query: str, source: str, error: str) -> dict:
     return {"query": query, "source": source, "count": 0, "results": [], "error": error}
 
 
-def _json_get(url: str, *, lang: str = "en", timeout: int = 20) -> tuple[object | None, str | None]:
-    data, _content_type, error = _fetch_bytes(url, lang=lang, timeout=timeout)
+def _json_get(
+    url: str, *, lang: str = "en", timeout: int = 20, extra_headers: dict | None = None
+) -> tuple[object | None, str | None]:
+    data, _content_type, error = _fetch_bytes(url, lang=lang, timeout=timeout, extra_headers=extra_headers)
     if error or not data:
         return None, error or "empty response"
     try:

@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers.common import (
     _cached_search,
+    _element_text,
     _prepare_source_results,
     _provider_on_cooldown,
     _search_fetch,
@@ -51,10 +52,10 @@ def _parse_ddg_lite(soup, add, num, results):
         a = row.find("a", href=True)
         if not a:
             continue
-        title = a.get_text(strip=True)
+        title = _element_text(a)
         if not title:
             continue
-        snippet_cells = [td.get_text(strip=True) for td in row.find_all("td") if not td.find("a")]
+        snippet_cells = [_element_text(td) for td in row.find_all("td") if not td.find("a")]
         add(title, a["href"], " ".join(part for part in snippet_cells if part).strip())
         if len(results) >= num:
             break
@@ -122,7 +123,7 @@ def search_ddg(query, num=None, lang="en", debug=False, df=""):
                 if not a:
                     continue
                 sn = div.select_one("a.result__snippet, div.result__snippet")
-                _add(a.get_text(strip=True), a.get("href", ""), sn.get_text(strip=True) if sn else "")
+                _add(_element_text(a), a.get("href", ""), _element_text(sn) if sn else "")
                 if len(results) >= num:
                     break
 

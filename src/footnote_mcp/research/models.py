@@ -118,6 +118,12 @@ def _optional_text(value: Any) -> str:
     return "" if _norm(text) in {"n a", "na", "none", "null", "not applicable", "unspecified"} else text
 
 
+# Questions that one sentence of the form "X is Y" can answer without a model.
+DEFINITION_QUESTION_RE = re.compile(
+    r"(?:(?:what|who) is (?:the )?|(?:какой|какая|какое|кто|что такое) )(.+)", re.IGNORECASE
+)
+
+
 @dataclass
 class ResearchRequirement:
     id: str

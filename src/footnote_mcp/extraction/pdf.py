@@ -35,6 +35,11 @@ def _tesseract_lang(lang: str) -> str:
     return code if code == "eng" else f"{code}+eng"
 
 
+# Share of the font size that separates two words. The library default is a fixed
+# distance, which glues words together in tightly set documents.
+_WORD_GAP_RATIO = 0.15
+
+
 def _parse_pdf_bytes(data: bytes, max_rows: int, lang: str = "en", deadline: float | None = None) -> dict:
     try:
         import pdfplumber
@@ -44,9 +49,9 @@ def _parse_pdf_bytes(data: bytes, max_rows: int, lang: str = "en", deadline: flo
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             for page_index, page in enumerate(pdf.pages[:10], 1):
                 _remaining_timeout(30.0, deadline)
-                text = page.extract_text() or ""
+                text = page.extract_text(x_tolerance_ratio=_WORD_GAP_RATIO) or ""
                 pages.append({"page": page_index, "text": text[:4000]})
-                for raw_table in page.extract_tables() or []:
+                for raw_table in page.extract_tables({"text_x_tolerance_ratio": _WORD_GAP_RATIO}) or []:
                     if not raw_table:
                         continue
                     header = raw_table[0] or []

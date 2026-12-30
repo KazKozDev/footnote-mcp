@@ -118,7 +118,8 @@ def _wikidata_sparql(sparql: str, num: int) -> dict:
     if not operation or operation.group(1).upper() not in {"SELECT", "ASK"}:
         return _empty(sparql, "wikidata_sparql", "only read-only SELECT or ASK queries are allowed")
     url = "https://query.wikidata.org/sparql?" + urlencode({"query": sparql, "format": "json"})
-    payload, error = _json_get(url, timeout=30)
+    # The query service refuses some browser signatures, so name the client instead.
+    payload, error = _json_get(url, timeout=30, extra_headers={"User-Agent": "footnote-mcp"})
     if error or not isinstance(payload, dict):
         return _empty(sparql, "wikidata_sparql", error or "invalid Wikidata SPARQL response")
     if "boolean" in payload:

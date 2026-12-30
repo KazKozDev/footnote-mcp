@@ -96,7 +96,7 @@ Footnote adds ready-made requests to your client, usually shown as slash command
 | `check_text` | A pasted text | The same for the text |
 | `research` | A question | An answer with a quote and a link for every fact |
 
-In Claude Code, type `/mcp__footnote__check_article https://example.com/article`.
+In Claude Code, type `/mcp__footnote__check_article https://example.com/article`. Put a question or text of several words in quotes: `/mcp__footnote__research "When was the Python Software Foundation founded?"`.
 
 Pages you have already read are offered as resources, so you can attach one to a conversation without fetching it again.
 

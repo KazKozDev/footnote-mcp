@@ -20,6 +20,7 @@ from footnote_mcp.research.models import (
     _SCOPE_STOPWORDS,
     _UNIT_ALIASES,
     _UNIT_DIMENSIONS,
+    DEFINITION_QUESTION_RE,
     EvidenceItem,
     JSONCall,
     ResearchRequirement,
@@ -197,9 +198,7 @@ def _provenance_header_text(chunk: dict) -> str:
 def _direct_answer(question: str, chunk: dict) -> tuple[str, str] | None:
     """Match a complete definition in either order, never just keyword overlap."""
     question = re.sub(r"https?://\S+", "", question).strip().rstrip("?").strip()
-    match = re.fullmatch(
-        r"(?:(?:what|who) is (?:the )?|(?:какой|какая|какое|кто|что такое) )(.+)", question, re.I
-    )
+    match = DEFINITION_QUESTION_RE.fullmatch(question)
     if not match:
         return None
     topic = match[1].strip()
@@ -208,7 +207,9 @@ def _direct_answer(question: str, chunk: dict) -> tuple[str, str] | None:
     label = re.escape(topic)
     link = r"\s+(?:is|[—–-])\s+"
     value = r"([\w][\w'’ -]{0,79})"
-    forward = re.compile(rf"(?:the )?{label}{link}{value}", re.I)
+    # A clause that describes the answer is fine; ", B and C" would be more answers.
+    clause = r"(?:, (?:with|which|where|located|situated) .+)?"
+    forward = re.compile(rf"(?:the )?{label}{link}{value}{clause}", re.I)
     reverse = re.compile(rf"{value}{link}(?:the )?{label}", re.I)
     # A possessive definition needs the subject from the same document.
     metric, _, subject = topic.casefold().partition(" of ")
@@ -221,7 +222,7 @@ def _direct_answer(question: str, chunk: dict) -> tuple[str, str] | None:
         found = forward.fullmatch(statement) or reverse.fullmatch(statement)
         if not found and subject and named_document:
             found = re.fullmatch(
-                rf"Its {re.escape(metric)}(?:, [\w -]{{1,80}})? is {value}(?:, (?:with|which|where) .+)?",
+                rf"Its {re.escape(metric)}(?:, [\w -]{{1,80}})? is {value}{clause}",
                 statement, re.I,
             )
         if not found:

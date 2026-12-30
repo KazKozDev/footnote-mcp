@@ -43,6 +43,12 @@ _GENERIC_SEARCH_TERMS = {
     "документация", "официальный", "официальная", "поиск", "погода", "сегодня",
 }
 
+
+def _element_text(element) -> str:
+    """Text as the page shows it: highlighted words keep the spaces around them."""
+    return " ".join(element.get_text().split())
+
+
 _PROVIDER_COOLDOWN_UNTIL: dict[str, float] = {}
 _PROVIDER_COOLDOWN_LOCK = threading.Lock()
 # Cooldowns also survive a restart: the ban lives at the provider, keyed to our
