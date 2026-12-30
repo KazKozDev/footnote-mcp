@@ -103,32 +103,6 @@ def search_brave(query, num=10, lang="en", freshness=""):
     return _prepare_source_results(query, _normalize_api(items, "brave"), "brave")
 
 
-def search_google(query, num=10, lang="en", freshness=""):
-    key = os.getenv("GOOGLE_API_KEY")
-    cx = os.getenv("GOOGLE_CSE_ID")
-    if not (key and cx):
-        return []
-    if _provider_on_cooldown("google"):
-        return []
-    params = {"key": key, "cx": cx, "q": query, "num": min(num, 10), "hl": lang}
-    window = _freshness_window(freshness)
-    if window:
-        params["dateRestrict"] = {"day": "d1", "week": "w1", "month": "m1", "year": "y1"}[window]
-    resp = http.get(
-        "https://www.googleapis.com/customsearch/v1",
-        params=params,
-        timeout=20,
-        verify=CA_VERIFY,
-    )
-    if resp.status_code != 200:
-        if resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("google", resp)
-        raise RuntimeError(f"google HTTP {resp.status_code}")
-    results = resp.json().get("items", []) or []
-    items = [{"title": r.get("title", ""), "url": r.get("link", ""), "snippet": r.get("snippet", "")} for r in results]
-    return _prepare_source_results(query, _normalize_api(items, "google"), "google")
-
-
 def search_ollama(query, num=10, lang="en", freshness=""):
     """Search through Ollama's hosted API, which is separate from a local daemon."""
     key = os.getenv("OLLAMA_API_KEY")

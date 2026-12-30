@@ -49,17 +49,6 @@
           "isSecret": true
         },
         {
-          "name": "GOOGLE_API_KEY",
-          "description": "Google Programmable Search, together with GOOGLE_CSE_ID.",
-          "isRequired": false,
-          "isSecret": true
-        },
-        {
-          "name": "GOOGLE_CSE_ID",
-          "description": "Google Programmable Search engine ID.",
-          "isRequired": false
-        },
-        {
           "name": "GITHUB_TOKEN",
           "description": "Higher rate limits for GitHub search.",
           "isRequired": false,

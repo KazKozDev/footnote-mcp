@@ -9,7 +9,6 @@ from footnote_mcp.providers.api import (
     _freshness_window,
     _searxng_url,
     search_brave,
-    search_google,
     search_ollama,
     search_searxng,
     search_tavily,
@@ -33,7 +32,6 @@ def _direct_providers():
         "searxng": search_searxng,
         "tavily": search_tavily,
         "brave": search_brave,
-        "google": search_google,
         "ollama": search_ollama,
         "exa": search_exa,
         "wiby": search_wiby,
@@ -46,7 +44,6 @@ def _configured_metered():
     return {
         "tavily": bool(os.getenv("TAVILY_API_KEY")),
         "brave": bool(os.getenv("BRAVE_API_KEY")),
-        "google": bool(os.getenv("GOOGLE_API_KEY") and os.getenv("GOOGLE_CSE_ID")),
         "ollama": bool(os.getenv("OLLAMA_API_KEY")),
         "exa": exa_enabled(),
     }

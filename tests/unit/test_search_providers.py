@@ -27,8 +27,6 @@ def clear_keys(monkeypatch):
         "SEARXNG_URL",
         "TAVILY_API_KEY",
         "BRAVE_API_KEY",
-        "GOOGLE_API_KEY",
-        "GOOGLE_CSE_ID",
         "OLLAMA_API_KEY",
         "FOOTNOTE_EXA_SEARCH",
     ):
@@ -48,17 +46,10 @@ def test_provider_order_auto_uses_only_keyed(monkeypatch):
 
 
 def test_provider_order_explicit_and_scrape():
-    assert search._provider_order("google") == ["google"]
+    assert search._provider_order("tavily") == ["tavily"]
     assert search._provider_order("wiby") == ["wiby"]
     assert search._provider_order("marginalia") == ["marginalia"]
     assert search._provider_order("scrape") == []
-
-
-def test_provider_order_google_needs_both_keys(monkeypatch):
-    monkeypatch.setenv("GOOGLE_API_KEY", "k")
-    assert search._provider_order("auto") == []  # CSE id missing
-    monkeypatch.setenv("GOOGLE_CSE_ID", "cx")
-    assert search._provider_order("auto") == ["google"]
 
 
 # ── provider parsing → merged shape ──
@@ -82,16 +73,6 @@ def test_search_brave_parses(monkeypatch):
     assert out[0]["url"] == "https://a.com"
     assert out[0]["snippet"] == "d"
     assert out[0]["engines"] == ["brave"]
-
-
-def test_search_google_parses(monkeypatch):
-    monkeypatch.setenv("GOOGLE_API_KEY", "k")
-    monkeypatch.setenv("GOOGLE_CSE_ID", "cx")
-    payload = {"items": [{"title": "A", "link": "https://a.com", "snippet": "s"}]}
-    monkeypatch.setattr(api.http, "get", lambda *a, **k: FakeResp(200, payload))
-    out = search.search_google("q")
-    assert out[0]["url"] == "https://a.com"
-    assert out[0]["engines"] == ["google"]
 
 
 def test_search_ollama_parses_and_respects_api_limits(monkeypatch):
@@ -167,7 +148,6 @@ def test_provider_without_key_returns_empty():
     assert search.search_searxng("q") == []
     assert search.search_tavily("q") == []
     assert search.search_brave("q") == []
-    assert search.search_google("q") == []
     assert search.search_ollama("q") == []
 
 
@@ -507,7 +487,7 @@ def test_merge_preserves_zero_key_attribution_and_license():
 
 @pytest.mark.parametrize(
     "engine",
-    ["bing", "ddg", "brave", "wiby", "marginalia", "searxng", "tavily", "google"],
+    ["bing", "ddg", "brave", "wiby", "marginalia", "searxng", "tavily"],
 )
 def test_every_provider_uses_the_same_relevance_contract(engine):
     unrelated = [{"title": "Property for sale", "url": "https://example.com/house", "snippet": "Apartments"}]
