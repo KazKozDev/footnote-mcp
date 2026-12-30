@@ -60,6 +60,42 @@ def _extract_publish_date(html):
     return None
 
 
+# trafilatura >= 2.3 backslash-escapes Markdown characters in prose and has no
+# switch for it. Citations are matched against this text, so it has to carry the
+# page's own wording. Code and math come first in the alternation because
+# trafilatura leaves them verbatim; `\|` is kept, since it protects table columns.
+_MARKDOWN_ESCAPE_RE = re.compile(
+    r"""
+    (?P<verbatim>
+        ^[ ]*(?P<fence>`{3,})[^\n]*\n.*?^[ ]*(?P=fence)`*[ ]*$   # fenced code
+      | (?<![\\`])(?P<ticks>`+)(?!`).+?(?<!`)(?P=ticks)(?!`)     # inline code
+      | (?<![\\$])\$\$[^$]+?\$\$                                 # block math
+      | (?<![\\$])\$(?=[^\s$])[^$\n]*?(?<=[^\s\\])\$(?![\w({])   # inline math
+    )
+    | (?P<slashes>\\+)(?P<char>[*_`~\[\]<])
+    | (?P<lead>^[ ]*(?:(?:[-+*]|\d+[.)]|>)[ ]+)*)
+      (?:\\(?P<marker>\#{1,6}(?=\s|$)|>|[-+](?=\s|$))
+        | (?P<number>\d{1,9})\\(?P<delimiter>[.)])(?=\s|$))
+    """,
+    re.VERBOSE | re.MULTILINE | re.DOTALL,
+)
+
+
+def _unescape_match(match):
+    if match["verbatim"]:
+        return match[0]
+    if match["char"]:
+        # n literal backslashes were written as 2n + 1; an even run is not an escape.
+        count = len(match["slashes"])
+        return "\\" * (count // 2) + match["char"] if count % 2 else match[0]
+    return match["lead"] + (match["marker"] or match["number"] + match["delimiter"])
+
+
+def _unescape_markdown(text):
+    """Undo trafilatura's Markdown escaping of prose."""
+    return _MARKDOWN_ESCAPE_RE.sub(_unescape_match, text)
+
+
 def extract_content(html, url=None):
     from footnote_mcp import config as core
 
@@ -74,7 +110,7 @@ def extract_content(html, url=None):
             output_format="markdown",
         )
         if text and len(text) > 100:
-            return text
+            return _unescape_markdown(text)
 
     return _fallback_extract(html)
 
