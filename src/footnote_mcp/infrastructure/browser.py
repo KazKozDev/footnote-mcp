@@ -75,6 +75,7 @@ _CHALLENGE_MARKERS = (
     "/cdn-cgi/challenge", "g-recaptcha", "h-captcha", "hcaptcha", "recaptcha",
     "are you a robot", "verify you are human", "px-captcha", "captcha-delivery",
 )
+_MAX_CHALLENGE_TEXT_CHARS = 1000
 _JS_REQUIRED_MARKERS = (
     "enable javascript", "please enable js", "javascript is required",
     "you need to enable javascript", "javascript to run this app",
@@ -104,12 +105,11 @@ def detect_block(status, html, error=None):
     html_l = (html or "").lower()
     if not html_l.strip():
         return True, "empty"
-    for marker in _CHALLENGE_MARKERS:
-        if marker in html_l:
-            return True, "challenge_or_captcha"
-    for marker in _JS_REQUIRED_MARKERS:
-        if marker in html_l:
-            return True, "js_required"
+    # Ordinary pages mention these words too: Wikipedia names its captcha provider in a
+    # script. Only a page with little to read besides them is standing in the way.
+    for markers, reason in ((_CHALLENGE_MARKERS, "challenge_or_captcha"), (_JS_REQUIRED_MARKERS, "js_required")):
+        if any(marker in html_l for marker in markers) and len(_strip_tags(html)) < _MAX_CHALLENGE_TEXT_CHARS:
+            return True, reason
     # A JS-rendered shell: big HTML with scripts but almost no readable text.
     if len(html_l) > 2000 and "<script" in html_l and len(_strip_tags(html)) < _thin_threshold():
         return True, "thin_js_shell"
