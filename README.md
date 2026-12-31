@@ -74,24 +74,36 @@ Footnote can also run as a [hosted HTTP server](https://github.com/KazKozDev/foo
 
 ## FAQ
 
-### Is this a free web search MCP server?
+<details>
+<summary><b>Is this a free web search MCP server?</b></summary>
 
 Yes. `web_search` asks Bing, DuckDuckGo, Brave and Wiby at once and merges the answers, with no key or account. It also searches papers, Wikipedia and GitHub.
 
-### How does it relate to Brave Search, Tavily and Exa?
+</details>
+
+<details>
+<summary><b>How does it relate to Brave Search, Tavily and Exa?</b></summary>
 
 They are search services, and Footnote can use them as [optional backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md), called only when the free results are thin. Footnote then reads the pages and checks claims against them.
 
-### Can it scrape pages and extract content?
+</details>
+
+<details>
+<summary><b>Can it scrape pages and extract content?</b></summary>
 
 Yes. `web_read` returns the text of a page, and `web_extract` returns tables and files as structured data. Pages that need JavaScript open in headless Chromium.
 
-## Where your data goes
+</details>
+
+<details>
+<summary><b>Where does my data go?</b></summary>
 
 - Search queries go to the search engines, and pages are fetched from your IP address. Footnote sends no telemetry of its own.
 - Claims and excerpts are checked on your machine unless you choose a model on another server.
 - Pages and search results are cached in `~/.footnote-mcp/` and deleted after 30 days.
 - Local files are never read. Pages on `localhost` and your private network can be, unless you set `FOOTNOTE_BLOCK_PRIVATE_NETWORK=1`.
+
+</details>
 
 ## Limitations
 
