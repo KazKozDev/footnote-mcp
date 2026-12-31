@@ -1,12 +1,19 @@
 .venv/
+venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 .DS_Store
 
-debug_bing.html
-debug_ddg.html
+# Search pages saved in debug mode, and logs
+debug_*.html
+*.log
+
+# Secrets, including the tokens that mcp-publisher saves after login
+.mcpregistry_*
 .env
 .env.*
 !.env.example
