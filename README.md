@@ -4,6 +4,8 @@ Free web search for Claude, Cursor and other AI assistants, with no API key. It 
 
 A search tool hands the model snippets. Footnote fetches the page itself, and flags a claim whose numbers are not in the source.
 
+LLM agent tooling (MCP), hybrid retrieval (BM25 + embeddings), LLM output verification and evals · Python, Pydantic, Starlette, Playwright.
+
 <img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/promo.gif" alt="An AI claims the Eiffel Tower was built from 1884 to 1889; Footnote reads the Wikipedia page, finds 1887 and marks the claim unsupported" width="820">
 
 Core features need no API keys · 8 read-only tools · Claude, Cursor and any other MCP client over stdio
