@@ -181,7 +181,8 @@ def _guard_context(context):
     responses: list = []
     context.route("**/*", _guard_request)
     context.route_web_socket("**/*", lambda ws: ws.close())
-    context.on("response", responses.append)
+    # Some Playwright versions cannot register a built-in method as a handler.
+    context.on("response", lambda response: responses.append(response))
     return responses
 
 
