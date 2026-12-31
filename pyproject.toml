@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "footnote-mcp"
-version = "0.4.0"
+version = "0.5.0"
 description = "MCP server for web research with verifiable citations"
 readme = "README.md"
 requires-python = ">=3.11"
