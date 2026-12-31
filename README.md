@@ -1,4 +1,4 @@
-# Footnote — Web Research MCP Server for Claude & Cursor
+# Footnote — Web Research MCP Server
 
 Free web search for Claude, Cursor and other AI assistants, with no API key. It finds pages, reads them, and checks each claim against the text it quotes.
 
