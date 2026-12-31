@@ -1,4 +1,4 @@
-# Footnote — MCP server for web research with verifiable citations
+# Footnote — MCP server for web research
 
 Let your AI assistant search the web, read the sources, and check each claim against the text it quotes.
 
