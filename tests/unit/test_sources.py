@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from urllib.parse import urlsplit
 
 from footnote_mcp import providers as sources
 from footnote_mcp.providers import academic, archive, github, shared
@@ -100,7 +101,7 @@ def test_encyclopedia_search_wikipedia_and_wikidata(monkeypatch):
     }
 
     def fake_fetch(url, **kwargs):
-        payload = wikidata if "wikidata.org" in url else wikipedia
+        payload = wikidata if urlsplit(url).hostname == "www.wikidata.org" else wikipedia
         return json.dumps(payload).encode(), "application/json", None
 
     monkeypatch.setattr(shared, "_fetch_bytes", fake_fetch)
@@ -234,3 +235,12 @@ def test_archive_search_common_crawl_returns_capture(monkeypatch):
     assert result["count"] == 1
     assert result["results"][0]["source"] == "common_crawl"
     assert result["results"][0]["archive"]["filename"] == "crawl-data/test.warc.gz"
+
+
+def test_warc_body_drops_both_header_blocks_and_stays_fast_on_hostile_records():
+    record = b"WARC/1.0\r\nWARC-Type: response\r\n\r\nHTTP/1.1 200 OK\r\nA: b\r\n\r\n<p>one</p>\n\n<p>two</p>"
+
+    assert archive._warc_body(record) == b"<p>one</p>\n\n<p>two</p>"
+
+    hostile = b"\n\n" + b"a\n" * 100_000 + b"a"
+    assert archive._warc_body(hostile) == hostile

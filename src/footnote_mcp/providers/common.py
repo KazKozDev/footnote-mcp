@@ -44,6 +44,15 @@ _GENERIC_SEARCH_TERMS = {
 }
 
 
+def _on_domain(url: str, *domains: str) -> bool:
+    """Whether ``url`` is on one of the domains or their subdomains."""
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return False
+    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
 def _element_text(element) -> str:
     """Text as the page shows it: highlighted words keep the spaces around them."""
     return " ".join(element.get_text().split())

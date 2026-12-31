@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup
 
@@ -9,6 +9,7 @@ from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers import common
 from footnote_mcp.providers.common import (
     _cached_search,
+    _on_domain,
     _prepare_source_results,
     _provider_on_cooldown,
     _search_fetch,
@@ -49,7 +50,7 @@ def _resolve_brave_link(href, lang="en"):
         if not anchor:
             continue
         target = str(anchor.get("href", "")).strip()
-        if target.startswith("http") and not (urlparse(target).hostname or "").endswith("brave.com"):
+        if target.startswith("http") and not _on_domain(target, "brave.com"):
             return target
     return None
 
@@ -106,8 +107,7 @@ def search_brave_scrape(query, num=None, lang="en", debug=False):
         link = _resolve_brave_link(str(a.get("href", "")), lang)
         if not link:
             continue
-        host = urlparse(link).hostname or ""
-        if not link.startswith("http") or host.endswith("brave.com"):
+        if not link.startswith("http") or _on_domain(link, "brave.com"):
             continue
         norm = _normalize_url(link)
         if norm in seen:

@@ -9,6 +9,7 @@ from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers.common import (
     _cached_search,
     _element_text,
+    _on_domain,
     _prepare_source_results,
     _provider_on_cooldown,
     _search_fetch,
@@ -121,8 +122,7 @@ def search_bing(query, num=None, lang="en", debug=False):
         real_url = _bing_unwrap_url(href)
         if not real_url.startswith("http"):
             return
-        host = urlparse(real_url).hostname or ""
-        if host.endswith("bing.com") or host.endswith("microsoft.com"):
+        if _on_domain(real_url, "bing.com", "microsoft.com"):
             return
         norm = real_url.split("?")[0].split("#")[0].rstrip("/").lower()
         if norm in seen:

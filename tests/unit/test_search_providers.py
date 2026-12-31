@@ -552,7 +552,7 @@ def test_search_falls_back_to_scrape_when_provider_fails(monkeypatch):
     monkeypatch.setattr(search, "search_wiby", lambda *a, **k: [])
     monkeypatch.setattr(search, "search_marginalia", lambda *a, **k: [])
     out = search.search("q", num=5)
-    assert any("bing.com" in r["url"] for r in out)
+    assert [r["url"] for r in out] == ["https://bing.com/x"]
 
 
 def test_search_scrape_when_no_keys(monkeypatch):
@@ -979,3 +979,18 @@ def test_question_frame_stripping_keeps_a_plain_query():
     assert bing._strip_question_frame("python programming language") == "python programming language"
     assert bing._strip_question_frame("how") == "how"
     assert bing._strip_question_frame("сколько стран используют евро") == "стран используют евро"
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://bing.com/x", True),
+        ("https://www.bing.com/x", True),
+        ("//www.bing.com/x", True),
+        ("https://climbing.com/x", False),
+        ("https://bing.com.example.org/", False),
+        ("https://example.org/?u=bing.com", False),
+    ],
+)
+def test_on_domain_matches_only_the_domain_and_its_subdomains(url, expected):
+    assert common._on_domain(url, "bing.com") is expected

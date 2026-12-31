@@ -8,6 +8,7 @@ from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers.common import (
     _cached_search,
     _element_text,
+    _on_domain,
     _prepare_source_results,
     _provider_on_cooldown,
     _search_fetch,
@@ -17,7 +18,7 @@ from footnote_mcp.providers.merge import _normalize_url
 
 
 def _ddg_extract_real_url(href):
-    if "duckduckgo.com" in href and "uddg=" in href:
+    if "uddg=" in href and _on_domain(href, "duckduckgo.com"):
         parsed = parse_qs(urlparse(href).query)
         if "uddg" in parsed:
             return parsed["uddg"][0]
@@ -82,8 +83,7 @@ def search_ddg(query, num=None, lang="en", debug=False, df=""):
         link = _ddg_extract_real_url(link)
         if not title or not link.startswith("http"):
             return
-        host = urlparse(link).hostname or ""
-        if host.endswith("duckduckgo.com"):
+        if _on_domain(link, "duckduckgo.com"):
             return
         norm = _normalize_url(link)
         if norm in seen:

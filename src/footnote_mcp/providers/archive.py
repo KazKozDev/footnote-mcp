@@ -15,6 +15,14 @@ from footnote_mcp.extraction.html import extract_content
 from footnote_mcp.infrastructure.fetch import _get, fetch_page
 from footnote_mcp.providers.shared import _dedupe, _empty, _json_get
 
+_BLANK_LINE_RE = re.compile(rb"\r?\n\r?\n")
+
+
+def _warc_body(record: bytes) -> bytes:
+    """Return the page from a WARC record: archive headers, HTTP headers, then the body."""
+    parts = _BLANK_LINE_RE.split(record, maxsplit=2)
+    return parts[2] if len(parts) == 3 else record
+
 
 def _common_crawl_search(url: str, num: int, fetch_text: bool) -> dict:
     indexes, error = _json_get("https://index.commoncrawl.org/collinfo.json")
@@ -78,9 +86,7 @@ def _common_crawl_search(url: str, num: int, fetch_text: bool) -> dict:
                 raw = gzip.decompress(raw)
             except (gzip.BadGzipFile, OSError):
                 pass
-            match = re.search(br"\r?\n\r?\n(?:HTTP/\d(?:\.\d)?[^\r\n]*\r?\n)?(?:.*?\r?\n)*?\r?\n", raw, re.DOTALL)
-            html = raw[match.end() :] if match else raw
-            decoded = html.decode("utf-8", errors="replace")
+            decoded = _warc_body(raw).decode("utf-8", errors="replace")
             text = extract_content(decoded, url=captures[0]["url"]) or ""
             captures[0]["text"] = text[: core.MAX_CONTENT_CHARS]
             captures[0]["text_length"] = len(text)
