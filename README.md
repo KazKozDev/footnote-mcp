@@ -4,9 +4,7 @@ Let your AI assistant search the web, read the sources, and check each claim aga
 
 A search tool hands the model snippets. Footnote fetches the page itself, and flags a claim whose numbers are not in the source.
 
-<video src="https://github.com/user-attachments/assets/47f66267-0210-47a7-8c21-12a889aeebb0" controls muted playsinline width="820">
-  <img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/demo.gif" alt="Footnote searching the web, extracting data and checking each claim against its source" width="820">
-</video>
+<img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/promo.gif" alt="An AI claims the Eiffel Tower was built from 1884 to 1889; Footnote reads the Wikipedia page, finds 1887 and marks the claim unsupported" width="820">
 
 Core features need no API keys · 8 read-only tools · Works with any MCP client over stdio
 
@@ -32,12 +30,12 @@ In Claude Code, run `claude mcp add footnote -- uvx footnote-mcp`.
 
 Restart the client and ask:
 
-> Use footnote to check the claim "Norway's battery-electric share of new passenger cars was 82.4% in 2023" against this excerpt: "In 2023, battery-electric vehicles accounted for 79.3% of all new passenger cars registered in Norway".
+> Use footnote to check the claim "The Eiffel Tower was built from 1884 to 1889" against this excerpt: "It is named after the engineer Gustave Eiffel, whose company designed and built the tower from 1887 to 1889."
 
 The assistant calls `verify_claim`, which catches the wrong number (trimmed):
 
 ```json
-{"status": "unsupported", "reason": "numbers missing from source: ['82.4']", "needs_review": true}
+{"status": "unsupported", "reason": "numbers missing from source: ['1884']", "needs_review": true}
 ```
 
 If the client cannot find `uvx`, use the full path printed by `which uvx` (`where uvx` on Windows). Without uv, run `pip install footnote-mcp` on Python 3.11 or newer, then `python -m playwright install chromium`, and set `"command": "footnote-mcp"` with no `args`.
