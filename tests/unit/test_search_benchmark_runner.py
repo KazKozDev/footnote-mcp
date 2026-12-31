@@ -69,7 +69,8 @@ def test_ollama_json_retries_invalid_model_output(monkeypatch):
 
     class FakeClient:
         def __init__(self, timeout):
-            assert 0 < timeout <= 60
+            # The remaining time is (now + 60) - now, which rounding can put just above 60.
+            assert 0 < timeout < 60.001
 
         def chat(self, **kwargs):
             calls.append(kwargs)
