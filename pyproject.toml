@@ -51,7 +51,7 @@ embed = ["transformers>=4.45", "torch>=2.0"]
 nli = ["transformers>=4.45", "torch>=2.0"]
 benchmark = [
     "huggingface-hub>=0.30",
-    "pyarrow>=18,<22",
+    "pyarrow>=18,<27",
 ]
 
 [project.scripts]
