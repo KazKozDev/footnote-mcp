@@ -104,9 +104,10 @@ def _local_http_server():
 def test_mcp_lists_expected_tools():
     async def run(session: Client):
         result = await session.list_tools()
-        assert len(result.tools) == 8
+        assert len(result.tools) == 14
         assert {tool.name for tool in result.tools} == {
-            "web_search", "web_read", "web_deep_search", "web_extract", "web_archive",
+            "web_search", "news_search", "web_search_recent", "encyclopedia_search", "papers_search",
+            "github_search", "web_read", "web_deep_search", "web_extract", "web_archive", "web_crawl",
             "verify_claim", "corroborate_claim", "locate_claim_span",
         }
 

@@ -9,7 +9,7 @@ from footnote_mcp.providers.common import (
     _covers_query,
     _prepare_source_results,
     _provider_on_cooldown,
-    _start_provider_cooldown,
+    _refused,
 )
 
 
@@ -41,7 +41,7 @@ def search_wiby(query, num=None, lang="en", debug=False):
 
     if resp.status_code != 200:
         if resp.status_code == 202 or resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("wiby", resp)
+            raise _refused("wiby", resp)
         log.warning("[WIBY] HTTP %s", resp.status_code)
         return []
 
@@ -108,7 +108,7 @@ def search_marginalia(query, num=None, lang="en", debug=False):
 
     if resp.status_code != 200:
         if resp.status_code == 202 or resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("marginalia", resp)
+            raise _refused("marginalia", resp)
         log.warning("[MARGINALIA] HTTP %s", resp.status_code)
         return []
 

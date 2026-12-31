@@ -6,7 +6,7 @@ from email.utils import format_datetime
 
 import pytest
 
-from footnote_mcp.providers import api, common, discovery, duckduckgo, mcp_client, merge
+from footnote_mcp.providers import api, common, discovery, duckduckgo, mcp_client, merge, news
 from footnote_mcp.providers import router as search
 
 
@@ -24,6 +24,10 @@ class FakeResp:
 @pytest.fixture(autouse=True)
 def clear_keys(monkeypatch):
     common._PROVIDER_COOLDOWN_UNTIL.clear()
+    # Asked when the web engines find little; tests that need them put their own in place.
+    for source in ("encyclopedia_search", "papers_search"):
+        monkeypatch.setattr(search, source, lambda *a, **k: {"results": []})
+    monkeypatch.setattr(search, "search_news", lambda *a, **k: [])
     for var in (
         "FOOTNOTE_SEARXNG_URL",
         "SEARXNG_URL",
@@ -254,12 +258,17 @@ def test_search_brave_skips_requests_while_cooling_down(monkeypatch):
     assert calls == []
 
 
-def test_search_wiby_cools_down_after_refusal(monkeypatch):
-    monkeypatch.setenv("FOOTNOTE_WIBY_COOLDOWN_SECONDS", "30")
-    monkeypatch.setattr(discovery, "_get", lambda *a, **k: FakeResp(429))
+@pytest.mark.parametrize("engine", ["wiby", "marginalia"])
+@pytest.mark.parametrize("status_code", [202, 429, 503])
+def test_a_refusal_without_a_term_does_not_switch_the_engine_off(monkeypatch, engine, status_code):
+    asked = []
+    monkeypatch.setattr(discovery, "_get", lambda *a, **k: asked.append(engine) or FakeResp(status_code))
 
-    assert search.search_wiby("q") == []
-    assert common._provider_on_cooldown("wiby")
+    for query in ("first", "second"):
+        with pytest.raises(common.ProviderRefusedError):
+            getattr(search, f"search_{engine}")(query)
+
+    assert len(asked) == 2
 
 
 def test_search_wiby_skips_requests_while_cooling_down(monkeypatch):
@@ -271,20 +280,11 @@ def test_search_wiby_skips_requests_while_cooling_down(monkeypatch):
     assert calls == []
 
 
-def test_search_marginalia_cools_down_after_refusal(monkeypatch):
-    monkeypatch.setenv("FOOTNOTE_MARGINALIA_COOLDOWN_SECONDS", "30")
-    monkeypatch.setattr(discovery, "_get", lambda *a, **k: FakeResp(503))
-
-    assert search.search_marginalia("q") == []
-    assert common._provider_on_cooldown("marginalia")
-
-
 def test_search_http_200_challenge_is_treated_as_a_refusal(monkeypatch):
     challenge = "<html><body><h1>Verify you are human</h1></body></html>"
-    monkeypatch.setenv("FOOTNOTE_BRAVE_COOLDOWN_SECONDS", "10")
     monkeypatch.setattr(common, "_get", lambda *a, **k: FakeHtmlResp(challenge, 200))
-    assert search.search_brave_scrape("python programming language") == []
-    assert common._provider_on_cooldown("brave")
+    with pytest.raises(common.ProviderRefusedError):
+        search.search_brave_scrape("python programming language")
 
 
 def test_search_200_challenge_escalates_to_the_browser_tier(monkeypatch):
@@ -306,40 +306,35 @@ def test_search_200_challenge_escalates_to_the_browser_tier(monkeypatch):
     assert attempts == ["http", "browser"]
 
 
-def test_search_brave_scrape_handles_http_error(monkeypatch):
-    monkeypatch.setattr(common, "_get", lambda *a, **k: FakeHtmlResp("", 429))
-    assert search.search_brave_scrape("q") == []
-
-
-def test_search_brave_scrape_cools_down_after_rate_limit(monkeypatch):
+def test_an_engine_rests_for_the_term_it_asked_for(monkeypatch):
     calls = []
 
     def fake_get(*args, **kwargs):
         calls.append(args[0])
         return FakeResp(429, headers={"Retry-After": "30"})
 
-    monkeypatch.setenv("FOOTNOTE_BRAVE_COOLDOWN_SECONDS", "10")
     monkeypatch.setattr(common, "_get", fake_get)
 
-    assert search.search_brave_scrape("first") == []
+    with pytest.raises(common.ProviderRefusedError):
+        search.search_brave_scrape("first")
     assert search.search_brave_scrape("second") == []
     assert len(calls) == 1
     assert common._PROVIDER_COOLDOWN_UNTIL["brave"] > common.time.monotonic()
 
 
-def test_search_ddg_cools_down_after_http_202(monkeypatch):
+def test_duckduckgo_is_asked_again_after_a_refusal(monkeypatch):
     calls = []
 
     def fake_get(*args, **kwargs):
         calls.append(args[0])
         return FakeResp(202)
 
-    monkeypatch.setenv("FOOTNOTE_DDG_COOLDOWN_SECONDS", "10")
     monkeypatch.setattr(common, "_get", fake_get)
 
-    assert search.search_ddg("first") == []
-    assert search.search_ddg("second") == []
-    assert len(calls) == 1
+    for query in ("first", "second"):
+        with pytest.raises(common.ProviderRefusedError):
+            search.search_ddg(query)
+    assert len(calls) == 2
 
 
 def test_search_brave_scrape_respects_num(monkeypatch):
@@ -403,7 +398,7 @@ def test_search_marginalia_parses_public_json_and_preserves_license(monkeypatch)
 
 
 def test_zero_key_json_providers_fail_closed(monkeypatch):
-    monkeypatch.setattr(discovery, "_get", lambda *a, **k: FakeJsonResp({}, status_code=503))
+    monkeypatch.setattr(discovery, "_get", lambda *a, **k: FakeJsonResp({}, status_code=500))
     assert search.search_wiby("q") == []
     assert search.search_marginalia("q") == []
 
@@ -778,9 +773,9 @@ def test_search_cache_never_stores_a_block(monkeypatch, tmp_path):
     monkeypatch.setenv("FOOTNOTE_SEARCH_CACHE", str(tmp_path))
     monkeypatch.setenv("FOOTNOTE_SEARCH_CACHE_TTL", "3600")
     monkeypatch.setattr(common, "_get", lambda url, *a, **k: _Resp(202))
-    assert search.search_ddg("kafka rebalance", num=3) == []
+    with pytest.raises(common.ProviderRefusedError):
+        search.search_ddg("kafka rebalance", num=3)
 
-    common.reset_state()
     calls = []
     monkeypatch.setattr(
         common, "_get",
@@ -822,10 +817,10 @@ def test_browser_tier_is_used_for_brave_but_not_duckduckgo(monkeypatch):
         )[1],
     )
 
-    search.search_ddg("no browser here", num=3)
+    with pytest.raises(common.ProviderRefusedError):
+        search.search_ddg("no browser here", num=3)
     assert attempts == ["http"]
 
-    common.reset_state()
     attempts.clear()
     search.search_brave_scrape("browser please", num=3)
     assert attempts == ["http", "browser"]
@@ -840,8 +835,8 @@ def test_browser_tier_rejects_a_too_small_page(monkeypatch):
         scraper._RENDERER, "render",
         lambda url, lang="en", proxy=None, timeout=None: ("<html><body>stub</body></html>", 200, None),
     )
-    assert search.search_brave_scrape("tiny stub", num=3) == []
-    assert common._provider_on_cooldown("brave"), "an error stub must still trip the cooldown"
+    with pytest.raises(common.ProviderRefusedError):
+        search.search_brave_scrape("tiny stub", num=3)
 
 
 def test_cached_search_wrapper_accepts_provider_specific_positional_args(monkeypatch):
@@ -883,15 +878,54 @@ def test_on_domain_matches_only_the_domain_and_its_subdomains(url, expected):
     assert common._on_domain(url, "bing.com") is expected
 
 
-def test_a_rate_limit_on_our_address_does_not_open_the_browser(monkeypatch):
+def test_brave_waits_out_a_rate_limit_then_opens_the_browser(monkeypatch):
     from footnote_mcp.infrastructure import browser as scraper
 
+    retries = []
     monkeypatch.setenv("FOOTNOTE_BROWSER_FALLBACK", "1")
-    monkeypatch.setattr(common, "_get", lambda *a, **k: _Resp(429))
-    monkeypatch.setattr(scraper._RENDERER, "render", lambda *a, **k: pytest.fail("the browser shares our address"))
+    monkeypatch.setattr(common, "_get", lambda *a, **k: retries.append(k["max_retries"]) or _Resp(429))
+    monkeypatch.setattr(scraper._RENDERER, "render", lambda *a, **k: (None, None, "refused too"))
 
-    assert search.search_brave_scrape("limited", num=3) == []
-    assert common._provider_on_cooldown("brave")
+    with pytest.raises(common.ProviderRefusedError):
+        search.search_brave_scrape("limited", num=3)
+    assert retries == [1]
+
+
+# ── other sources when the web has little ──
+
+def _empty_web(monkeypatch):
+    for engine in ("search_ddg", "search_wiby", "search_exa", "search_parallel", "search_brave_scrape"):
+        monkeypatch.setattr(search, engine, lambda *a, **k: [])
+
+
+def test_other_sources_answer_when_the_web_finds_nothing(monkeypatch):
+    _empty_web(monkeypatch)
+    entry = {"title": "Vasily Klyuchevsky", "url": "https://en.wikipedia.org/wiki/K", "snippet": "historian"}
+    stray = {"title": "Peter the Great", "url": "https://en.wikipedia.org/wiki/P", "snippet": "tsar"}
+    monkeypatch.setattr(search, "encyclopedia_search", lambda *a, **k: {"results": [entry, stray]})
+    monkeypatch.setattr(search, "papers_search", lambda *a, **k: {"results": [], "error": "HTTP 500"})
+
+    results, status = search.search_with_status("Vasily Klyuchevsky")
+
+    assert [row["url"] for row in results] == [entry["url"]]
+    assert results[0]["engines"] == ["encyclopedia"]
+    assert status["papers"] == "failed: HTTP 500"
+
+
+def test_undated_sources_do_not_answer_a_time_boxed_search(monkeypatch):
+    _empty_web(monkeypatch)
+    for source in ("encyclopedia_search", "papers_search"):
+        monkeypatch.setattr(search, source, lambda *a, **k: pytest.fail("has no dates to filter by"))
+
+    assert search.search_with_status("q", freshness="day")[0] == []
+
+
+def test_a_rate_limit_sent_as_a_protocol_error_is_a_refusal(monkeypatch):
+    body = {"jsonrpc": "2.0", "id": 1, "error": {"code": -32000, "message": "You've hit the free-tier rate limit"}}
+    monkeypatch.setattr(mcp_client.http, "post", lambda *a, **k: FakeResp(200, content=json.dumps(body).encode()))
+    with pytest.raises(common.ProviderRefusedError):
+        mcp_client.call_tool("parallel", "https://example.org", "search", {})
+    assert not common._provider_on_cooldown("parallel")
 
 
 # ── news ──
@@ -918,7 +952,7 @@ def test_news_returns_publisher_links_with_dates_and_drops_old_articles(monkeypa
     )
     monkeypatch.setattr(common, "_get", lambda *a, **k: _Resp(200, feed))
 
-    out = search.search_news("noticias", lang="es", freshness="day")
+    out = news.search_news("noticias", lang="es", freshness="day")
 
     assert [row["url"] for row in out] == ["https://a.example/1", "https://b.example/2"]
     assert all(row["published"] for row in out)
@@ -931,12 +965,12 @@ def test_time_boxed_results_are_cached_only_briefly(monkeypatch, tmp_path):
     feed = _feed(("Fresh", "https%3a%2f%2fa.example%2f1", _rfc822(hours=2)))
     monkeypatch.setattr(common, "_get", lambda *a, **k: calls.append(1) or _Resp(200, feed))
 
-    search.search_news("noticias", freshness="day")
-    search.search_news("noticias", freshness="day")
+    news.search_news("noticias", freshness="day")
+    news.search_news("noticias", freshness="day")
     assert len(calls) == 1
 
     monkeypatch.setattr(common, "_TIME_BOXED_CACHE_TTL", 0.0)
-    search.search_news("noticias", freshness="day")
+    news.search_news("noticias", freshness="day")
     assert len(calls) == 2
 
 
@@ -951,6 +985,13 @@ def test_status_explains_an_empty_engine_while_news_still_answers(monkeypatch):
     assert results[0]["published"] == row["published"]
     assert status["news"] == "1 results"
     assert status["ddg"].startswith("rate limited, retry in")
+
+
+def test_status_says_when_an_engine_refused(monkeypatch):
+    monkeypatch.setattr(common, "_get", lambda *a, **k: FakeResp(202))
+    monkeypatch.setattr(search, "search_news", lambda *a, **k: [])
+    status = search.search_with_status("noticias", freshness="day")[1]
+    assert status["ddg"] == "refused this request, will be asked again next time"
 
 
 def test_keyless_services_join_the_free_engines_unless_switched_off(monkeypatch):
@@ -976,13 +1017,13 @@ def test_search_parallel_parses_results(monkeypatch):
     assert [(row["title"], row["url"], row["snippet"]) for row in out] == [("A", "https://a.com", "one two three")]
 
 
-def test_a_rate_limit_told_in_words_rests_the_engine(monkeypatch):
+def test_a_rate_limit_told_in_words_is_a_refusal(monkeypatch):
     monkeypatch.delenv("FOOTNOTE_EXA_SEARCH")
     reply = _exa_reply({"isError": True, "content": [{"type": "text", "text": "You've hit the rate limit"}]})
     monkeypatch.setattr(mcp_client.http, "post", lambda *a, **k: reply)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(common.ProviderRefusedError):
         search.search_exa("q")
-    assert common._provider_on_cooldown("exa")
+    assert not common._provider_on_cooldown("exa")
 
 
 def test_brave_is_asked_only_when_the_other_free_engines_found_little(monkeypatch):
@@ -1001,6 +1042,7 @@ def test_brave_is_asked_only_when_the_other_free_engines_found_little(monkeypatc
 def test_news_keeps_articles_that_share_no_word_with_the_query(monkeypatch):
     feed = _feed(("Feijóo inicia los contactos", "https%3a%2f%2fa.example%2f1", _rfc822(hours=2)))
     monkeypatch.setattr(common, "_get", lambda *a, **k: _Resp(200, feed))
+    monkeypatch.setattr(search, "search_news", news.search_news)
     assert len(search.search("noticias España", provider="news", freshness="day")) == 1
 
 

@@ -1,6 +1,8 @@
 """Route searches and normalize discovery results for research."""
 
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
 from footnote_mcp import providers as specialized_sources
@@ -16,36 +18,9 @@ def web_search(
     num: int = 10,
     provider: str = "auto",
     semantic: bool = False,
-    source: str = "web",
     freshness: str = "",
-    kind: str = "",
-    sparql: str = "",
 ) -> dict:
-    """Route specialized searches explicitly and preserve provider-specific metadata."""
-    if source == "news":
-        if provider != "auto" or semantic:
-            raise ValueError("semantic and provider apply only to web search")
-        news = web_search(query, lang, num, "news", freshness=freshness or "week")
-        # With no article in the feed, any page dated within the period is the next best thing.
-        return news if news["count"] else web_search(query, lang, num, freshness=freshness or "week")
-    if source != "web" and (freshness or semantic or provider != "auto"):
-        raise ValueError("freshness, semantic and provider apply only to web search")
-    if kind and source != "github":
-        raise ValueError("kind requires source=github")
-    if sparql and source not in {"wikidata", "encyclopedia"}:
-        raise ValueError("sparql requires source=wikidata or encyclopedia")
-    if source == "github":
-        return specialized_sources.github_search(query, kind=kind or "repositories", num=num)
-    if source in {"papers", "crossref", "arxiv"}:
-        backend = "auto" if source == "papers" else source
-        return specialized_sources.papers_search(query, source=backend, num=num, lang=lang)
-    if source in {"encyclopedia", "wikipedia", "wikidata"}:
-        backend = "auto" if source == "encyclopedia" else source
-        return specialized_sources.encyclopedia_search(
-            query, source=backend, num=num, lang=lang, sparql=sparql
-        )
-    if source != "web":
-        raise ValueError(f"Unknown search source: {source}")
+    """Search the web; the router looks in other sources when the web has little."""
     window = _freshness_window(freshness)
     if freshness and not window:
         raise ValueError("Use day, week, month or year for freshness")
@@ -82,6 +57,13 @@ def web_search(
             for r in results
         ],
     }
+
+
+def news_search(query: str, freshness: str = "week", lang: str = "en", num: int = 10) -> dict:
+    """Find dated news articles."""
+    news = web_search(query, lang, num, "news", freshness=freshness)
+    # With no article in the feed, any page dated within the period is the next best thing.
+    return news if news["count"] else web_search(query, lang, num, freshness=freshness)
 
 
 _PAPER_HINTS = {
@@ -208,24 +190,19 @@ def discover_sources(
     """Run routed discovery and normalize every backend for the fetch pipeline."""
     routed = select_discovery_sources(query, requested)
     per_source = max(3, min(num, 10))
-    responses: dict[str, dict] = {}
-    for source_name in routed:
-        if source_name == "web":
-            responses[source_name] = web_search(query, lang=lang, num=per_source, provider=provider)
-        elif source_name == "news":
-            responses[source_name] = web_search(query, lang=lang, num=per_source, source="news")
-        elif source_name == "papers":
-            responses[source_name] = specialized_sources.papers_search(query, num=per_source, lang=lang)
-        elif source_name == "encyclopedia":
-            responses[source_name] = specialized_sources.encyclopedia_search(query, num=per_source, lang=lang)
-        elif source_name == "github":
-            responses[source_name] = specialized_sources.github_search(query, num=per_source)
-        elif source_name == "archive":
-            responses[source_name] = specialized_sources.archive_search(
-                _query_url(query) or query,
-                num=per_source,
-                lang=lang,
-            )
+    searches: dict[str, Callable[[], dict]] = {
+        "web": lambda: web_search(query, lang=lang, num=per_source, provider=provider),
+        "news": lambda: news_search(query, lang=lang, num=per_source),
+        "papers": lambda: specialized_sources.papers_search(query, num=per_source, lang=lang),
+        "encyclopedia": lambda: specialized_sources.encyclopedia_search(query, num=per_source, lang=lang),
+        "github": lambda: specialized_sources.github_search(query, num=per_source),
+        "archive": lambda: specialized_sources.archive_search(
+            _query_url(query) or query, num=per_source, lang=lang
+        ),
+    }
+    with ThreadPoolExecutor(max_workers=len(routed)) as pool:
+        futures = {name: pool.submit(searches[name]) for name in routed}
+    responses = {name: future.result() for name, future in futures.items()}
 
     merged = []
     seen = set()

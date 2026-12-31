@@ -4,10 +4,11 @@ import threading
 
 import pytest
 from mcp import Client
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent
 
 from footnote_mcp.server import create_server
-from footnote_mcp.tools import read
+from footnote_mcp.tools import read, search, source_api
 
 
 @pytest.fixture(autouse=True)
@@ -17,8 +18,7 @@ def clean_config(monkeypatch):
 
 def test_catalog_matches_protocol():
     tools = asyncio.run(create_server().list_tools())
-    assert len(tools) == 8
-    assert len({tool.name for tool in tools}) == 8
+    assert len(tools) == len({tool.name for tool in tools}) == 14
     for tool in tools:
         assert tool.annotations and tool.annotations.read_only_hint
         assert tool.input_schema["required"]
@@ -47,7 +47,6 @@ def test_allowlist_filters_calls_and_listing(monkeypatch):
         "recipe_registry",
         "export_dataset",
         "check_date_completeness",
-        "web_search_recent",
         "evidence_entailment",
         "archive_search",
     ],
@@ -63,6 +62,73 @@ def test_removed_tools_cannot_be_called(monkeypatch, name):
     asyncio.run(run())
 
 
+def test_arguments_a_small_model_fills_in_blindly_are_accepted(monkeypatch):
+    asked = []
+    found = {"query": "q", "source": "github", "count": 0, "results": [], "provider_status": {}}
+    monkeypatch.setattr(search, "web_search", lambda *a, **k: asked.append((a, k)) or found)
+    monkeypatch.setattr(source_api, "find_on_github", lambda *a: asked.append((a, {})) or found)
+
+    async def run():
+        async with Client(create_server()) as client:
+            for name, args in [
+                ("web_search", {"query": "q", "freshness": "day", "kind": "news", "sparql": ""}),
+                ("web_search", {"query": "q", "freshness": "", "provider": ""}),
+                ("github_search", {"query": "q", "kind": ""}),
+            ]:
+                result = await client.call_tool(name, args)
+                assert not result.is_error, result.content
+
+    asyncio.run(run())
+    assert asked[0][0][-1] == "day"
+    assert asked[1][0] == ("q", "en", 10, "auto", False, "")
+    assert asked[2][0] == ("q", "repositories", 10)
+
+
+def _found(*titles, query="quantum error correction", **extra):
+    rows = [{"title": title, "url": f"https://a.org/{title}"} for title in titles]
+    return {"query": query, "source": "crossref", "count": len(rows), "results": rows, **extra}
+
+
+ON_TOPIC = ("Quantum error correction", "Quantum error correction 2", "Quantum error correction 3")
+
+
+def test_the_web_completes_a_source_that_has_little(monkeypatch):
+    monkeypatch.setattr(source_api, "find_papers", lambda *a: _found("Botany"))
+    monkeypatch.setattr(search, "web_search", lambda *a: _found(*ON_TOPIC, provider_status={"ddg": "3 results"}))
+
+    result = source_api.papers_search("quantum error correction").model_dump()
+
+    assert [row["title"] for row in result["results"]] == [*ON_TOPIC, "Botany"]
+    assert result["provider_status"] == {"crossref": "1 results, few on the query", "ddg": "3 results"}
+    assert result["next_step"] == ""
+
+
+def test_a_failed_source_is_replaced_by_the_web(monkeypatch):
+    monkeypatch.setattr(source_api, "find_on_github", lambda *a: _found(error="GitHub HTTP 403"))
+    monkeypatch.setattr(search, "web_search", lambda *a: _found("Something", provider_status={}))
+    result = source_api.github_search("quantum error correction")
+    assert result.count == 1 and "other words" in result.next_step
+
+    monkeypatch.setattr(search, "web_search", lambda *a: _found(provider_status={}))
+    with pytest.raises(ToolError, match="GitHub HTTP 403"):
+        source_api.github_search("quantum error correction")
+
+
+def test_a_good_source_or_a_sparql_query_does_not_ask_the_web(monkeypatch):
+    monkeypatch.setattr(search, "web_search", lambda *a: pytest.fail("the web is not needed"))
+    monkeypatch.setattr(source_api, "find_papers", lambda *a: _found(*ON_TOPIC))
+    monkeypatch.setattr(source_api, "find_entries", lambda *a: _found())
+    assert source_api.papers_search("quantum error correction").count == 3
+    assert source_api.encyclopedia_search("quantum error correction", sparql="SELECT ?x {}").count == 0
+
+
+def test_news_in_other_word_forms_is_not_called_little(monkeypatch):
+    monkeypatch.setattr(search, "news_search", lambda *a: _found("В Пензе открыли парк", query="новости Пенза"))
+    assert source_api.news_search("новости Пенза").next_step.startswith("If these articles")
+    monkeypatch.setattr(search, "news_search", lambda *a: _found())
+    assert source_api.news_search("новости Пенза").next_step.startswith("Little was found")
+
+
 def test_protocol_errors(monkeypatch):
     monkeypatch.setattr(read, "web_read", lambda *args: {"error": "HTTP 404"})
 
@@ -70,7 +136,7 @@ def test_protocol_errors(monkeypatch):
         async with Client(create_server()) as client:
             for name, args in [
                 ("web_read", {"url": "https://example.org"}),
-                ("web_search", {"query": "test", "source": "github", "freshness": "week"}),
+                ("web_search", {"query": "test", "freshness": "last_24h"}),
                 ("web_extract", {"url": "https://example.org", "max_rows": 0}),
                 ("verify_claim", {"claim": "missing excerpt"}),
             ]:

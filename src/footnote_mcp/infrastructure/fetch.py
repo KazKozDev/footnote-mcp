@@ -114,8 +114,8 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
         server_wait = retry_after_seconds(resp)
         wait = server_wait if server_wait > 0 else _backoff(attempt)
         if attempt >= max_retries or wait > _max_retry_sleep():
+            # A rate limit is about our pace, not this address, so the address is not marked blocked.
             BREAKER.record_failure(domain)
-            NEG_CACHE.put(url, f"http_{resp.status_code}")
             log.warning("[FETCH] %s refused with HTTP %s", domain, resp.status_code)
             return resp
         log.info("[FETCH] %s returned HTTP %s; waiting %.1fs", domain, resp.status_code, wait)

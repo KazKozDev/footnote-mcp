@@ -34,10 +34,11 @@ from footnote_mcp.research.models import (
     JSONCall,
     ProgressCall,
     ResearchBudget,
+    ResearchRequirement,
     ResearchState,
     _url_identity,
 )
-from footnote_mcp.research.passages import select_passages
+from footnote_mcp.research.passages import has_enough_passages, select_passages
 from footnote_mcp.research.planner import (
     _aggregation_plan,
     _plan_gap_queries,
@@ -79,10 +80,13 @@ def run_deep_research(
     entailment_model: str | None = None,
     fetch_fn: FetchCall = fetch_research_document,
     progress: ProgressCall | None = None,
+    widen_to: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Run gap-driven research until coverage, stall, or budget exhaustion.
 
     ``queries`` is the caller's own breakdown of the question; it replaces planning.
+    ``widen_to`` names the sources to try when the first round found little and no model
+    is there to plan the next one.
     """
     budget = budget or ResearchBudget()
     started_at = time.monotonic()
@@ -94,6 +98,12 @@ def run_deep_research(
 
     def deadline_exhausted() -> bool:
         return time.monotonic() >= absolute_deadline
+
+    def unanswered() -> list[ResearchRequirement]:
+        """Requirements to keep working on. Without a model, good passages are the goal."""
+        if model_json is not None:
+            return state.unresolved()
+        return [item for item in state.unresolved() if not has_enough_passages(item, chunk_rounds)]
 
     if model_json is not None:
         model_json = _stop_after_timeout(model_json)
@@ -136,19 +146,26 @@ def run_deep_research(
 
         iteration_candidates = []
         iteration_errors = {}
-        fresh = [item for item in dict.fromkeys(planned) if item[1] not in state.queries]
+        open_requirements = unanswered()
+        open_ids = {item.id for item in open_requirements}
+        planned = [item for item in planned if item[0] in open_ids]
+        # Without a model the second round widens the sources; later ones read what is left.
+        widen = model_json is None and iteration == 2 and not requested_sources and bool(widen_to)
+        round_sources = list(widen_to) if widen else requested_sources
+        fresh = [item for item in dict.fromkeys(planned) if widen or item[1] not in state.queries]
 
         def search(search_query: str, results: int = max(20, budget.initial_fetch + iteration * budget.fetch_growth)):
             if deadline_exhausted():
                 return [], [], {}
             return discover(
-                search_query, lang=lang, requested=requested_sources, provider=provider, num=results
+                search_query, lang=lang, requested=round_sources, provider=provider, num=results
             )
 
         with ThreadPoolExecutor(max_workers=_PARALLEL_SEARCHES) as pool:
             found = list(pool.map(search, [search_query for _, search_query in fresh]))
         for (requirement_id, search_query), (discovered, routed, errors) in zip(fresh, found, strict=True):
-            state.queries.append(search_query)
+            if search_query not in state.queries:
+                state.queries.append(search_query)
             requirement = next(item for item in state.requirements if item.id == requirement_id)
             requirement.queries.append(search_query)
             embedded_urls = [url.rstrip(".,;:!?) }") for url in re.findall(r"https?://[^\s<>\"]+", search_query)]
@@ -207,7 +224,7 @@ def run_deep_research(
             budget.max_fetch - len(fetched_identities),
         )
         ranked_by_requirement = {}
-        for requirement in state.unresolved():
+        for requirement in open_requirements:
             candidates = [
                 document for identity, document in seen_documents.items()
                 if identity not in fetched_identities and requirement.id in document.get("requirements", [])
@@ -222,7 +239,7 @@ def run_deep_research(
         depth = 0
         while len(selected_documents) < fetch_budget:
             added_at_depth = False
-            for requirement in state.unresolved():
+            for requirement in open_requirements:
                 ranked = ranked_by_requirement.get(requirement.id, [])
                 if depth >= len(ranked):
                     continue
@@ -237,7 +254,7 @@ def run_deep_research(
                     break
             if not added_at_depth and all(
                 depth >= len(ranked_by_requirement.get(requirement.id, [])) - 1
-                for requirement in state.unresolved()
+                for requirement in open_requirements
             ):
                 break
             depth += 1
@@ -360,7 +377,12 @@ def run_deep_research(
         if state.answer_ready:
             state.stop_reason = "requirements_covered"
             break
-        stalled_iterations = stalled_iterations + 1 if added == 0 else 0
+        if model_json is None and not unanswered():
+            state.stop_reason = "passages_found"
+            break
+        # Without a model progress means new pages to quote, not extracted facts.
+        progressed = added > 0 or (model_json is None and bool(successful))
+        stalled_iterations = 0 if progressed else stalled_iterations + 1
         if stalled_iterations >= budget.stall_limit:
             state.stop_reason = "stalled_without_new_evidence"
             break

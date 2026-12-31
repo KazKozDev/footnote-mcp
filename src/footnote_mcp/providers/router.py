@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 
 from footnote_mcp.infrastructure.logging import log
+from footnote_mcp.providers.academic import papers_search
 from footnote_mcp.providers.api import (
     _freshness_window,
     _searxng_url,
@@ -15,6 +17,7 @@ from footnote_mcp.providers.api import (
 )
 from footnote_mcp.providers.brave import search_brave_scrape
 from footnote_mcp.providers.common import (
+    ProviderRefusedError,
     _cooldown_remaining,
     _covers_query,
     _prepare_source_results,
@@ -26,6 +29,7 @@ from footnote_mcp.providers.exa import exa_enabled, search_exa
 from footnote_mcp.providers.merge import _merge_engine_results, _normalize_url
 from footnote_mcp.providers.news import search_news
 from footnote_mcp.providers.parallel import parallel_enabled, search_parallel
+from footnote_mcp.providers.wikipedia import encyclopedia_search
 
 
 def _direct_providers():
@@ -121,6 +125,24 @@ def _strong_match_count(query, engine_results):
     })
 
 
+def has_few_matches(query: str, results: list[dict]) -> bool:
+    """Whether these results are too thin to answer the query on their own."""
+    return _strong_match_count(query, {"results": results}) < _min_free_results()
+
+
+def complete_with(query: str, own: list[dict], extra: list[dict], num: int) -> list[dict]:
+    """One source's rows on the query, then the extra rows, then the source's remaining rows."""
+    ranked = [
+        *(row for row in own if _covers_query(query, row)),
+        *extra,
+        *(row for row in own if not _covers_query(query, row)),
+    ]
+    unique: dict[str, dict] = {}
+    for row in ranked:
+        unique.setdefault(_normalize_url(str(row.get("url") or "")), row)
+    return list(unique.values())[:num]
+
+
 def _provider_strategy():
     return (os.getenv("FOOTNOTE_PROVIDER_STRATEGY", "cost_aware") or "cost_aware").strip().lower()
 
@@ -152,9 +174,11 @@ def _engine_answer(engine: str, future: Future) -> tuple[list, str]:
     """An engine's results and a short note for the caller on how it did."""
     try:
         results = future.result()
+    except ProviderRefusedError as exc:
+        return [], str(exc)
     except Exception as exc:
         log.warning("[%s] Error: %s", engine.upper(), exc)
-        return [], f"failed: {exc}"
+        return [], f"failed: {str(exc).splitlines()[0] if str(exc) else type(exc).__name__}"
     if results:
         return results, f"{len(results)} results"
     resting = _cooldown_remaining(engine)
@@ -168,6 +192,33 @@ def _ask(jobs: dict[str, tuple]) -> dict[str, tuple[list, str]]:
     return {name: _engine_answer(name, future) for name, future in futures.items()}
 
 
+def _related_rows(search_fn: Callable[..., dict | list], query: str, num: int, lang: str) -> list[dict]:
+    """Rows of a specialized source that answer a general query.
+
+    These sources always return their nearest entries, so keep only those about the query.
+    """
+    response = search_fn(query, num=num, lang=lang)
+    if isinstance(response, dict):
+        if response.get("error"):
+            raise RuntimeError(response["error"])
+        response = response["results"]
+    return [row for row in response if _covers_query(query, row)]
+
+
+def _fallback_jobs(query, num, lang, debug) -> dict[str, tuple]:
+    """Where else to look when the web engines found little.
+
+    Brave hides result addresses behind redirects, so one search costs it a dozen requests
+    and soon gets us refused. That is worth it only here.
+    """
+    return {
+        "brave": (search_brave_scrape, (query, num, lang, debug)),
+        "news": (_related_rows, (search_news, query, num, lang)),
+        "encyclopedia": (_related_rows, (encyclopedia_search, query, num, lang)),
+        "papers": (_related_rows, (papers_search, query, num, lang)),
+    }
+
+
 def _run_free_providers(
     query, num, lang, debug, with_marginalia=False, freshness=""
 ) -> tuple[dict[str, list], dict[str, str]]:
@@ -178,10 +229,7 @@ def _run_free_providers(
     answers = _ask(_free_jobs(query, num, lang, debug, with_marginalia, window))
     found = _strong_match_count(query, {name: results for name, (results, _) in answers.items()})
     if not window and found < _min_free_results():
-        # Brave hides result addresses behind redirects, so one search costs it a dozen
-        # requests and soon gets us refused. Worth it only when the others found little.
-        brave = (search_brave_scrape, (query, core.NUM_PER_ENGINE, lang, debug))
-        answers = {**answers, **_ask({"brave": brave})}
+        answers = {**answers, **_ask(_fallback_jobs(query, core.NUM_PER_ENGINE, lang, debug))}
     return (
         {name: results for name, (results, _) in answers.items()},
         {name: note for name, (_, note) in answers.items()},
@@ -233,6 +281,8 @@ def search_with_status(
                 log.info("[SEARCH] provider=%s -> %s results", name, len(results))
                 return _merge_engine_results({name: results}, num=num), _explicit_status(name, results)
             log.info("[SEARCH] provider=%s returned 0 results, trying next", name)
+        except ProviderRefusedError as exc:
+            return [], {name: str(exc)}
         except Exception as exc:
             log.warning("[SEARCH] provider %s failed: %s", name, exc)
             return [], {name: f"failed: {exc}"}

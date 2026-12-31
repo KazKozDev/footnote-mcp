@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import CancelledError, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
@@ -271,21 +271,30 @@ def _fetch_documents(
             download_jobs.append((float(candidate.get("score") or 0.0), candidate, result))
     download_jobs.sort(key=lambda item: (-item[0], item[1].get("url", "")))
 
-    seen_downloads = set()
+    chosen: dict[str, tuple[dict, dict]] = {}
     for _score, candidate, result in download_jobs:
-        if time.monotonic() >= deadline:
-            break
-        if len(seen_downloads) >= structured_file_budget:
-            break
         download_url = str(candidate.get("url") or "")
-        if not download_url or download_url in seen_downloads:
-            continue
-        seen_downloads.add(download_url)
+        if download_url and len(chosen) < structured_file_budget:
+            chosen.setdefault(download_url, (candidate, result))
+    remaining = deadline - time.monotonic()
+    if not chosen or remaining <= 0:
+        return fetched
+    # A large PDF can take longer to parse than there is time, so it must not hold up the rest.
+    pool = ThreadPoolExecutor(max_workers=len(chosen))
+    parsing = {
+        url: pool.submit(
+            web_parse_file, url, lang=lang, max_rows=max_rows, deadline=deadline,
+            timeout=min(per_file_timeout, remaining),
+        )
+        for url in chosen
+    }
+    wait(parsing.values(), timeout=remaining)
+    pool.shutdown(wait=False, cancel_futures=True)
+    for download_url, (candidate, result) in chosen.items():
         try:
-            parsed = web_parse_file(
-                download_url, lang=lang, max_rows=max_rows, deadline=deadline,
-                timeout=min(per_file_timeout, max(0.1, deadline - time.monotonic())),
-            )
+            parsed = parsing[download_url].result(timeout=0)
+        except (TimeoutError, CancelledError):
+            parsed = {"url": download_url, "error": "the file took too long to read"}
         except Exception as exc:
             parsed = {"url": download_url, "error": f"file parser failed: {exc}"}
         chunks, row_count = _parsed_file_chunks(parsed, download_url)

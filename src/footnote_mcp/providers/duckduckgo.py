@@ -11,8 +11,8 @@ from footnote_mcp.providers.common import (
     _on_domain,
     _prepare_source_results,
     _provider_on_cooldown,
+    _refused,
     _search_fetch,
-    _start_provider_cooldown,
 )
 from footnote_mcp.providers.merge import _normalize_url
 
@@ -134,8 +134,7 @@ def search_ddg(query, num=None, lang="en", debug=False, df=""):
                         break
 
     if not results and rate_limited is not None:
-        _start_provider_cooldown("ddg", rate_limited)
-        return []
+        raise _refused("ddg", rate_limited)
 
     had_parsed_results = bool(results)
     results = _prepare_source_results(query, results, "ddg")

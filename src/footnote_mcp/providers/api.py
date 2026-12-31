@@ -9,7 +9,7 @@ from footnote_mcp.infrastructure.tls import CA_VERIFY
 from footnote_mcp.providers.common import (
     _prepare_source_results,
     _provider_on_cooldown,
-    _start_provider_cooldown,
+    _refused,
 )
 
 _OLLAMA_MAX_RESULTS = 10
@@ -70,7 +70,7 @@ def search_tavily(query, num=10, lang="en", freshness=""):
     )
     if resp.status_code != 200:
         if resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("tavily", resp)
+            raise _refused("tavily", resp)
         raise RuntimeError(f"tavily HTTP {resp.status_code}")
     results = resp.json().get("results", []) or []
     items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", "")} for r in results]
@@ -96,7 +96,7 @@ def search_brave(query, num=10, lang="en", freshness=""):
     )
     if resp.status_code != 200:
         if resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("brave", resp)
+            raise _refused("brave", resp)
         raise RuntimeError(f"brave HTTP {resp.status_code}")
     results = (resp.json().get("web", {}) or {}).get("results", []) or []
     items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("description", "")} for r in results]
@@ -122,7 +122,7 @@ def search_ollama(query, num=10, lang="en", freshness=""):
     )
     if resp.status_code != 200:
         if resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("ollama", resp)
+            raise _refused("ollama", resp)
         raise RuntimeError(f"ollama HTTP {resp.status_code}")
     results = resp.json().get("results", []) or []
     items = [
@@ -161,7 +161,7 @@ def search_searxng(query, num=10, lang="en"):
     )
     if resp.status_code != 200:
         if resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown("searxng", resp)
+            raise _refused("searxng", resp)
         raise RuntimeError(f"searxng HTTP {resp.status_code}")
     try:
         results = resp.json().get("results", []) or []

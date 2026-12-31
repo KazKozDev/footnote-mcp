@@ -12,8 +12,8 @@ from footnote_mcp.providers.common import (
     _on_domain,
     _prepare_source_results,
     _provider_on_cooldown,
+    _refused,
     _search_fetch,
-    _start_provider_cooldown,
 )
 from footnote_mcp.providers.merge import _normalize_url
 
@@ -74,8 +74,7 @@ def search_brave_scrape(query, num=None, lang="en", debug=False):
         "brave", url, lang, headers={"Referer": "https://search.brave.com/"}, debug=debug
     )
     if refusal is not None:
-        _start_provider_cooldown("brave", refusal)
-        return []
+        raise _refused("brave", refusal)
     if not html:
         return []
 

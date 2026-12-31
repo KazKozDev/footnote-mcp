@@ -1,6 +1,6 @@
 # Footnote tool reference
 
-The stdio and HTTP servers expose the same eight tools. Set `FOOTNOTE_TOOLS` to a
+The stdio and HTTP servers expose the same 14 tools. Set `FOOTNOTE_TOOLS` to a
 comma-separated subset to restrict both listing and calls. Restart the server after changes.
 
 ## Results in 0.3.0
@@ -13,26 +13,37 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 
 ## Find sources
 
-- **web_search** requires `query`. The default `source="web"` accepts `freshness`
-  (`day`, `week`, `month` or `year`), `provider` and `semantic`. Use `num` to limit
-  results and `lang` to select a language. Results include source classifications.
-  Search snippets are for discovery. Read the source before verifying a claim.
+- **web_search** requires `query`. It accepts `freshness` (`day`, `week`, `month` or `year`),
+  `provider` and `semantic`. Use `num` to limit results and `lang` to select a language. When the
+  web has little, it also looks in news, Wikipedia and papers. Results include source
+  classifications. Search snippets are for discovery. Read the source before verifying a claim.
+- **news_search**, **web_search_recent**, **encyclopedia_search**, **papers_search** and
+  **github_search** each search one kind of source; see the table below. When Wikipedia, the paper
+  indexes or GitHub have little on the query, web results are added, and `provider_status` shows it.
+  If that is still not enough, `next_step` suggests what to try.
 - **web_deep_search** requires `query`. Use `sources` to choose among `web`, `papers`,
   `encyclopedia`, `github` and `archive`, or omit it for automatic routing.
   Pass up to six `queries`, one for each part of the question, to control what is searched.
   `passages` holds the best source text for each query, not verified yet: read it, check the
   facts you use with **verify_claim**, and call the tool again for what is missing. `context`
   holds only facts that were proven automatically. `max_fetch` limits the pages read;
-  `max_iterations` above 1 needs an Ollama model.
+  `max_iterations` limits the rounds: later ones
+  run only while the answer is thin and look in more sources.
 - **web_archive** takes a `url` or host pattern. Choose `source="wayback"` or
   `"common_crawl"`, or omit it for both. Use `timestamp` (YYYYMMDD or YYYYMMDDhhmmss)
   to target a Wayback capture. Set `fetch_text=true` to retrieve archived text.
 
-| Specialized web_search source | Options |
+- **web_crawl** takes a `url`, follows the links found and returns the first 2,000 characters of
+  every page. `max_pages` is 10 by default and 50 at most. Set `same_domain=false` to leave the site.
+  It stops at the first refusal, such as HTTP 429.
+
+| Tool | Options |
 |---|---|
-| `papers` | Search Crossref and arXiv together, or choose `crossref` or `arxiv` directly. |
-| `encyclopedia` | Search Wikipedia and Wikidata together, or choose `wikipedia` or `wikidata`. Wikidata accepts a read-only `sparql` query. |
-| `github` | Set `kind` to `repositories` (default), `issues`, `code` or `commits`. |
+| `news_search` | `freshness`, a week by default. |
+| `web_search_recent` | `freshness`, a month by default. |
+| `encyclopedia_search` | `source`: `wikipedia`, `wikidata` or both. Accepts a read-only `sparql` query for Wikidata. |
+| `papers_search` | `source`: `crossref`, `arxiv` or both. |
+| `github_search` | `kind`: `repositories` (default), `issues`, `code` or `commits`. |
 
 ## Read and extract
 
@@ -87,15 +98,14 @@ registered. Remove `FOOTNOTE_PROFILE` and the `--headed` argument.
 
 | Previous call | Current call |
 |---|---|
-| `web_search_recent` | `web_search` with an explicit `freshness` window |
-| `papers_search`, `encyclopedia_search`, `github_search` | `web_search` with the corresponding `source` |
+| `web_search` with `source` (0.3 and 0.4) | `news_search`, `papers_search`, `encyclopedia_search` or `github_search` |
 | `web_extract_tables`, `web_detect_downloads`, `web_parse_file`, `web_fetch_json` | `web_extract(url=...)`. The HTML link count is now `download_count`. |
 | `archive_search`, `web_archive_fetch` | `web_archive`. For a Wayback snapshot use `source="wayback"` and `fetch_text=true`. |
 | `evidence_entailment` | `verify_claim` |
 
 The old browser-session tool named `web_extract` accepted element references.
 The new tool requires a URL. Manual browser controls, recipe execution, custom
-authenticated requests, crawling, cache editing, time-series utilities and exports
+authenticated requests, cache editing, time-series utilities and exports
 are no longer MCP operations.
 
 Set `FOOTNOTE_LOG_LEVEL` (`WARNING` by default) for more output on stderr, and

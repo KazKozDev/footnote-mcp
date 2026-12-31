@@ -49,9 +49,15 @@ If the client cannot find `uvx`, use the full path printed by `which uvx` (`wher
 
 | Tool | What it does |
 |---|---|
-| `web_search` | Finds pages, papers, encyclopedia entries and GitHub content |
+| `web_search` | Finds pages, and looks in news, Wikipedia and papers when the web has little |
+| `news_search` | Finds press reports with their dates |
+| `web_search_recent` | Finds pages from the last day, week, month or year |
+| `encyclopedia_search` | Looks up people, places and concepts in Wikipedia and Wikidata |
+| `papers_search` | Finds scientific papers in Crossref and arXiv |
+| `github_search` | Finds repositories, issues, code and commits |
 | `web_read` | Returns the text of a page, using Chromium when plain HTTP is not enough |
 | `web_extract` | Returns tables, download links and file contents (CSV, Excel, PDF, JSON) as structured data |
+| `web_crawl` | Follows the links of a site and reads up to 50 pages |
 | `web_archive` | Finds old versions of a page in the Wayback Machine and Common Crawl |
 | `web_deep_search` | Searches and reads several pages at once, and returns the passages that answer a question |
 | `verify_claim` | Checks a claim against one excerpt |
@@ -77,7 +83,7 @@ Footnote can also run as a [hosted HTTP server](https://github.com/KazKozDev/foo
 <details>
 <summary><b>Is this a free web search MCP server?</b></summary>
 
-Yes. `web_search` asks DuckDuckGo, Exa, Parallel and Wiby at once and merges the answers, with no key or account. Brave steps in when they find little. It also searches dated news, papers, Wikipedia and GitHub.
+Yes. `web_search` asks DuckDuckGo, Exa, Parallel and Wiby at once and merges the answers, with no key or account. When they find little, it also tries Brave, news, Wikipedia and scientific papers. GitHub has its own tool.
 
 </details>
 

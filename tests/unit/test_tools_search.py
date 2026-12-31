@@ -176,18 +176,5 @@ def test_news_falls_back_to_dated_pages_when_the_feed_is_empty(monkeypatch):
 
     monkeypatch.setattr(tools_search, "search_with_status", fake_search)
 
-    assert tools_search.web_search("q", source="news")["count"] == 1
+    assert tools_search.news_search("q")["count"] == 1
     assert asked == [("news", "week"), ("auto", "week")]
-
-
-def test_web_search_specialized(monkeypatch):
-    def fake(query, **kwargs):
-        return kwargs
-
-    for fn in ("papers_search", "github_search", "encyclopedia_search"):
-        monkeypatch.setattr(tools_search.specialized_sources, fn, fake)
-    for source in ("papers", "crossref", "arxiv", "wikipedia", "wikidata", "encyclopedia"):
-        result = tools_search.web_search("q", source=source, num=3, lang="ru")
-        assert result["source"] == ("auto" if source in {"papers", "encyclopedia"} else source)
-        assert result["num"] == 3 and result["lang"] == "ru"
-    assert tools_search.web_search("q", source="github", kind="issues")["kind"] == "issues"

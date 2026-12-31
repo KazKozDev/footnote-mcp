@@ -908,3 +908,44 @@ def test_direct_extraction_on_model_timeout_keeps_diagnostics():
     assert item["provenance"]["extraction_method"] == "direct_match"
     assert len(calls) == 1
     assert any("model timed out" in error for error in result["state"]["diagnostics"]["model_errors"])
+
+
+def _research_without_a_model(monkeypatch, pages_by_source):
+    """Run caller-led research over fake sources; returns the result and the sources asked."""
+    asked = []
+    wording = {
+        "https://b.org/good": "Rangers put the quokka population estimate at fourteen thousand animals. ",
+        "https://c.org/good": "A survey revised the quokka population estimate after counting burrows on two islands. ",
+    }
+
+    def discover(query, *, lang, requested, provider, num):
+        asked.append(requested)
+        source = "wide" if requested else "web"
+        rows = [{"title": url, "url": url, "snippet": wording.get(url, ""), "score": 1.0} for url in pages_by_source[source]]
+        return rows, [source], {}
+
+    def read(document, **kwargs):
+        return {**document, "success": True, "text": wording.get(document["url"], "Nothing here. ") * 5}
+
+    result = pipeline.run_deep_research(
+        "quokka population estimate", discover=discover, fetch_fn=read, widen_to=("papers",),
+        budget=models.ResearchBudget(max_iterations=4),
+    )
+    return result, asked
+
+
+def test_research_without_a_model_widens_its_sources_when_the_web_is_thin(monkeypatch):
+    result, asked = _research_without_a_model(monkeypatch, {
+        "web": ["https://a.org/other"], "wide": ["https://b.org/good", "https://c.org/good"],
+    })
+    assert asked == [None, ["papers"]]
+    assert result["state"]["stop_reason"] == "passages_found"
+    assert "good" in result["passages"][0]["url"]
+
+
+def test_research_without_a_model_stops_once_the_passages_are_there(monkeypatch):
+    result, asked = _research_without_a_model(monkeypatch, {
+        "web": ["https://b.org/good", "https://c.org/good"], "wide": [],
+    })
+    assert asked == [None]
+    assert result["state"]["stop_reason"] == "passages_found"

@@ -13,8 +13,8 @@ from footnote_mcp.providers.common import (
     _dedupe_source_results,
     _on_domain,
     _provider_on_cooldown,
+    _refused,
     _search_fetch,
-    _start_provider_cooldown,
 )
 
 _ENDPOINT = "https://www.bing.com/news/search"
@@ -65,7 +65,7 @@ def search_news(query: str, num: int = 10, lang: str = "en", freshness: str = "w
         params["qft"] = f'interval="{_FEED_INTERVALS[freshness]}"'
     xml, refusal = _search_fetch("news", f"{_ENDPOINT}?{urlencode(params)}", lang)
     if refusal is not None:
-        _start_provider_cooldown("news", refusal)
+        raise _refused("news", refusal)
     if not xml:
         return []
     oldest = datetime.now(timezone.utc) - timedelta(days=_WINDOW_DAYS[freshness])

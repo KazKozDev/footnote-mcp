@@ -61,7 +61,7 @@ def test_each_key_has_its_own_rate_limit():
         for _ in range(2):
             response = _request(client, "test-key")
             assert response.status_code == 200, response.text
-            assert len(response.json()["result"]["tools"]) == 8
+            assert len(response.json()["result"]["tools"]) == 14
         assert _request(client, "test-key").status_code == 429
         assert _request(client, "bob-key").status_code == 200
 

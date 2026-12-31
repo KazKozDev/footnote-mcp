@@ -10,7 +10,7 @@ from curl_cffi import requests as http
 
 from footnote_mcp.infrastructure.rate_limit import BLOCK_STATUSES
 from footnote_mcp.infrastructure.tls import CA_VERIFY
-from footnote_mcp.providers.common import _start_provider_cooldown
+from footnote_mcp.providers.common import _refused
 
 _TIMEOUT_SECONDS = 20
 _OFF = {"0", "false", "no", "off"}
@@ -33,8 +33,14 @@ def _reply_message(engine: str, body: str) -> dict[str, Any]:
     return message
 
 
+def _failure(engine: str, text: str) -> RuntimeError:
+    if "rate limit" in text.lower():  # reported in words, with HTTP 200
+        return _refused(engine)
+    return RuntimeError(f"{engine} error: {text[:200]}")
+
+
 def call_tool(engine: str, endpoint: str, tool: str, arguments: dict[str, Any]) -> str:
-    """The text a remote tool answers with. A refusal rests the engine."""
+    """The text a remote tool answers with. A refusal raises ``ProviderRefusedError``."""
     resp = http.post(
         endpoint,
         headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"},
@@ -47,15 +53,14 @@ def call_tool(engine: str, endpoint: str, tool: str, arguments: dict[str, Any]) 
     )
     if resp.status_code != 200:
         if resp.status_code in BLOCK_STATUSES:
-            _start_provider_cooldown(engine, resp)
+            raise _refused(engine, resp)
         raise RuntimeError(f"{engine} HTTP {resp.status_code}")
     message = _reply_message(engine, resp.content.decode("utf-8", "replace"))
-    if message.get("error"):
-        raise RuntimeError(f"{engine} error: {str(message['error'])[:200]}")
+    error = message.get("error")
+    if error:
+        raise _failure(engine, str(error.get("message") or error) if isinstance(error, dict) else str(error))
     result = message.get("result") or {}
     text = "\n".join(part.get("text", "") for part in result.get("content") or [])
     if result.get("isError"):
-        if "rate limit" in text.lower():  # reported in words, with HTTP 200
-            _start_provider_cooldown(engine)
-        raise RuntimeError(f"{engine} error: {text[:200]}")
+        raise _failure(engine, text)
     return text

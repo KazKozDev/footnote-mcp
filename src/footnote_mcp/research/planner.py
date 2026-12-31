@@ -239,6 +239,9 @@ def _plan_gap_queries(
     unresolved = state.unresolved()
     if not unresolved:
         return []
+    if model_json is None and state.iteration > 1:
+        # Nobody here can reword the question. The same words go to other sources instead.
+        return [(requirement.id, requirement.text) for requirement in unresolved][:limit]
     direct_urls = re.findall(r"https?://[^\s<>\"]+", state.query)
     direct_plans = []
     if state.iteration == 1 and direct_urls:

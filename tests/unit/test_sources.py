@@ -79,12 +79,14 @@ def test_papers_search_arxiv_normalizes_result(monkeypatch):
 def test_encyclopedia_search_wikipedia_and_wikidata(monkeypatch):
     wikipedia = {
         "query": {
-            "search": [
+            "pages": [
+                {"index": 2, "title": "Chlorophyll"},
                 {
+                    "index": 1,
                     "title": "Photosynthesis",
-                    "snippet": "<span>green</span> plants",
-                    "timestamp": "2026-01-01",
-                }
+                    "extract": "Photosynthe\u0301sis is how\ngreen plants feed.",
+                    "revisions": [{"timestamp": "2026-01-01"}],
+                },
             ]
         }
     }
@@ -107,7 +109,9 @@ def test_encyclopedia_search_wikipedia_and_wikidata(monkeypatch):
     monkeypatch.setattr(shared, "_fetch_bytes", fake_fetch)
     result = sources.encyclopedia_search("photosynthesis", source="auto")
 
-    assert result["count"] == 2
+    assert result["count"] == 3
+    assert result["results"][0]["snippet"] == "Photosynthesis is how green plants feed."
+    assert result["results"][0]["published"] == "2026-01-01"
     assert {item["source"] for item in result["results"]} == {"wikipedia", "wikidata"}
     assert {item["source_type"] for item in result["results"]} == {"encyclopedia", "knowledge_graph"}
 

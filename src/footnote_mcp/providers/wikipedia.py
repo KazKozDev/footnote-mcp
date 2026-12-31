@@ -5,8 +5,6 @@ from __future__ import annotations
 import re
 from urllib.parse import quote, urlencode
 
-from bs4 import BeautifulSoup
-
 from footnote_mcp.providers.shared import (
     _dedupe,
     _empty,
@@ -15,35 +13,45 @@ from footnote_mcp.providers.shared import (
     _round_robin,
 )
 
+_INTRO_CHARS = 600
+# Russian articles stress their subject, which would keep its name from matching the query.
+_STRESS_MARK = "\u0301"
+
 
 def _wikipedia_search(query: str, num: int, lang: str) -> dict:
     language = (lang or "en").split("-", 1)[0] or "en"
     params = {
         "action": "query",
-        "list": "search",
-        "srsearch": query,
+        "generator": "search",
+        "gsrsearch": query,
+        "gsrlimit": max(1, min(num, 50)),
+        # The start of an article says who or what it is about; the fragment around a match does not.
+        "prop": "extracts|revisions",
+        "exintro": 1,
+        "explaintext": 1,
+        "exchars": _INTRO_CHARS,
+        "exlimit": "max",
+        "rvprop": "timestamp",
         "format": "json",
         "formatversion": 2,
-        "srlimit": max(1, min(num, 50)),
     }
     payload, error = _json_get(f"https://{language}.wikipedia.org/w/api.php?{urlencode(params)}", lang=language)
     if error or not isinstance(payload, dict):
         return _empty(query, "wikipedia", error or "invalid Wikipedia response")
 
-    results = []
-    for item in ((payload.get("query") or {}).get("search") or []):
-        title = item.get("title") or ""
-        results.append(
-            {
-                "title": title,
-                "url": f"https://{language}.wikipedia.org/wiki/{quote(title.replace(' ', '_'))}",
-                "snippet": BeautifulSoup(item.get("snippet") or "", "html.parser").get_text(" ", strip=True),
-                "published": item.get("timestamp"),
-                "authors": [],
-                "source": "wikipedia",
-                "source_type": "encyclopedia",
-            }
-        )
+    pages = (payload.get("query") or {}).get("pages") or []
+    results = [
+        {
+            "title": page.get("title") or "",
+            "url": f"https://{language}.wikipedia.org/wiki/{quote((page.get('title') or '').replace(' ', '_'))}",
+            "snippet": " ".join((page.get("extract") or "").replace(_STRESS_MARK, "").split()),
+            "published": ((page.get("revisions") or [{}])[0]).get("timestamp"),
+            "authors": [],
+            "source": "wikipedia",
+            "source_type": "encyclopedia",
+        }
+        for page in sorted(pages, key=lambda page: page.get("index", 0))
+    ]
     return {"query": query, "source": "wikipedia", "count": len(results), "results": results}
 
 

@@ -3,16 +3,15 @@
 from typing import Annotated, Any, Literal, TypeVar
 
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from footnote_mcp.extraction import files
 from footnote_mcp.providers import archive
 from footnote_mcp.verification import corroboration, entailment, spans
 
-from . import read, research, search
+from . import crawl, read, research, search
 
 Backend = Literal["auto", "heuristic", "ollama", "openai", "local_nli"]
-Source = Literal["web", "news", "papers", "crossref", "arxiv", "encyclopedia", "wikipedia", "wikidata", "github"]
 Positive = Annotated[int, Field(ge=1)]
 Provider = Annotated[
     str,
@@ -21,7 +20,17 @@ Provider = Annotated[
     ),
 ]
 Url = Annotated[str, Field(description="Public http or https URL.")]
-Lang = Annotated[str, Field(description="Two-letter language code, such as en or ru.")]
+Lang = Annotated[str, Field(description="Two-letter code of the language the query is in, such as en or ru.")]
+Query = Annotated[str, Field(description="What to search for.")]
+ResultCount = Annotated[int, Field(ge=1, description="Maximum number of results.")]
+Period = Literal["day", "week", "month", "year"]
+
+
+def blank_as(default: Any) -> BeforeValidator:
+    """Read an empty string as "not given": small models fill in every argument they see."""
+    return BeforeValidator(lambda value: default if value == "" else value)
+
+
 UseCache = Annotated[
     bool, Field(description="Set to false to fetch the page again instead of using the local copy.")
 ]
@@ -46,6 +55,7 @@ class Result(BaseModel):
 class SearchResult(Result):
     query: str
     count: int
+    next_step: str = ""  # ahead of the results, which a client may cut short
     results: list[dict[str, Any]]
 
 
@@ -53,6 +63,12 @@ class Page(Result):
     url: str
     text: str
     text_length: int
+
+
+class Crawl(Result):
+    url: str
+    count: int
+    pages: list[dict[str, Any]]
 
 
 class ResearchResult(Result):
@@ -105,49 +121,45 @@ class Citation(Result):
 T = TypeVar("T", bound=Result)
 
 
-def _result(model: type[T], data: dict) -> T:
+def to_result(model: type[T], data: dict) -> T:
     if data.get("error"):
         raise ToolError(str(data["error"]))
     return model.model_validate(data)
 
 
 def web_search(
-    query: Annotated[str, Field(description="What to search for.")],
+    query: Query,
     lang: Lang = "en",
-    num: Annotated[int, Field(ge=1, description="Maximum number of results.")] = 10,
-    provider: Provider = "auto",
+    num: ResultCount = 10,
+    provider: Annotated[Provider, blank_as("auto")] = "auto",
     semantic: Annotated[
         bool, Field(description="Reorder results by meaning. Needs an embedding model.")
     ] = False,
-    source: Annotated[
-        Source,
-        Field(
-            description="Where to search. news returns dated articles from the last week, or from freshness; papers covers crossref and arxiv; encyclopedia covers wikipedia and wikidata."
-        ),
-    ] = "web",
     freshness: Annotated[
-        Literal["day", "week", "month", "year"] | None,
-        Field(description="Only results from this period. Works with source=web or news."),
+        Period | None, blank_as(None), Field(description="Only results from this period.")
     ] = None,
-    kind: Annotated[
-        Literal["repositories", "issues", "code", "commits"] | None,
-        Field(description="What to find on GitHub. Works with source=github."),
-    ] = None,
-    sparql: Annotated[str, Field(description="Read-only SPARQL query. Works with source=wikidata.")] = "",
 ) -> SearchResult:
-    """Find sources. Use source=news for current events, freshness for web, kind for GitHub and sparql for Wikidata. Read pages before citing."""
+    """Search the web for anything. When the web has little, also looks in news, Wikipedia and papers. Read pages before citing."""
     try:
-        data = search.web_search(
-            query, lang, num, provider, semantic, source, freshness or "", kind or "", sparql
-        )
+        data = search.web_search(query, lang, num, provider, semantic, freshness or "")
     except ValueError as exc:
         raise ToolError(str(exc)) from exc
-    return _result(SearchResult, data)
+    return to_result(SearchResult, data)
 
 
 def web_read(url: Url, lang: Lang = "en", use_cache: UseCache = True) -> Page:
     """Read page text, source classification and fetch metadata with automatic browser fallback."""
-    return _result(Page, read.web_read(url, lang, use_cache))
+    return to_result(Page, read.web_read(url, lang, use_cache))
+
+
+def web_crawl(
+    url: Url,
+    max_pages: Annotated[int, Field(ge=1, le=crawl.MAX_PAGES, description="Maximum number of pages.")] = 10,
+    same_domain: Annotated[bool, Field(description="Stay on the site of the first page.")] = True,
+    lang: Lang = "en",
+) -> Crawl:
+    """Follow the links from a page and return the start of the text of every page found."""
+    return to_result(Crawl, crawl.web_crawl(url, max_pages, same_domain, lang))
 
 
 def web_deep_search(
@@ -172,7 +184,7 @@ def web_deep_search(
     model: Annotated[
         str | None,
         Field(
-            description="Optional Ollama model that plans further rounds and extracts facts on the server. Leave it out to do this yourself from the passages."
+            description="Optional Ollama model that rewords the searches and extracts facts on the server. Leave it out to do this yourself from the passages."
         ),
     ] = None,
     max_iterations: Annotated[int, Field(ge=1, description="Maximum number of research rounds. More than one needs an Ollama model.")] = 4,
@@ -184,7 +196,7 @@ def web_deep_search(
     Facts proven automatically are in `context`. When `answer_ready` is false, answer from `passages`:
     exact source text that still has to be checked with verify_claim.
     """
-    return _result(
+    return to_result(
         ResearchResult,
         research.web_deep_search(
             query,
@@ -214,7 +226,7 @@ def web_extract(
     use_cache: UseCache = True,
 ) -> Extraction:
     """Extract HTML tables and downloads, JSON, spreadsheets or PDF text with OCR. Auto-detect the format by default."""
-    return _result(
+    return to_result(
         Extraction, files.web_extract(url, format, lang, max_rows, max_tables, max_links, use_cache)
     )
 
@@ -232,7 +244,7 @@ def web_archive(
     fetch_text: Annotated[bool, Field(description="Also return the text of the archived page.")] = False,
 ) -> SearchResult:
     """Find archived captures. For Wayback, timestamp accepts YYYYMMDD or YYYYMMDDhhmmss."""
-    return _result(SearchResult, archive.archive_search(url, source, num, timestamp, lang, fetch_text))
+    return to_result(SearchResult, archive.archive_search(url, source, num, timestamp, lang, fetch_text))
 
 
 def verify_claim(
@@ -244,7 +256,7 @@ def verify_claim(
     model: Annotated[str | None, Field(description="Judge model for the ollama and openai backends.")] = None,
 ) -> Verdict:
     """Check whether one excerpt supports or contradicts a claim. Inspect needs_review for uncertain results."""
-    return _result(Verdict, entailment.evidence_entailment(claim, source_excerpt, backend, model))
+    return to_result(Verdict, entailment.evidence_entailment(claim, source_excerpt, backend, model))
 
 
 def corroborate_claim(
@@ -253,7 +265,7 @@ def corroborate_claim(
     backend: JudgeBackend = "heuristic",
 ) -> Corroboration:
     """Compare excerpts across sources for agreement and contradictions."""
-    return _result(
+    return to_result(
         Corroboration, corroboration.corroborate_claim(claim, [x.model_dump() for x in excerpts], backend)
     )
 
@@ -264,4 +276,4 @@ def locate_claim_span(
     max_spans: Annotated[int, Field(ge=1, description="Maximum number of passages.")] = 3,
 ) -> Citation:
     """Locate matching sentences or table rows with character offsets and overlap scores."""
-    return _result(Citation, spans.locate_claim_span(claim, source_text, max_spans))
+    return to_result(Citation, spans.locate_claim_span(claim, source_text, max_spans))

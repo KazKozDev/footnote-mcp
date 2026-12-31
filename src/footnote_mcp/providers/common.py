@@ -60,8 +60,9 @@ def _element_text(element) -> str:
 
 _PROVIDER_COOLDOWN_UNTIL: dict[str, float] = {}
 _PROVIDER_COOLDOWN_LOCK = threading.Lock()
-# Cooldowns also survive a restart: the ban lives at the provider, keyed to our
-# IP, so a fresh process must not walk straight back into it. Deadlines are
+# An engine rests only for as long as it asked us to (Retry-After). Without a term the next
+# query asks it again: Exa and Parallel answer within seconds of refusing.
+# The term also survives a restart, because the provider keys it to our address. Deadlines are
 # persisted as wall-clock epochs; the in-memory copy stays monotonic.
 _PERSISTED_COOLDOWNS_LOADED = False
 _PERSISTED_COOLDOWN_UNTIL: dict[str, float] = {}
@@ -70,21 +71,24 @@ _PERSISTED_COOLDOWN_UNTIL: dict[str, float] = {}
 def _cooldown_state_path() -> Path:
     root = os.getenv("FOOTNOTE_SOURCE_CACHE", "").strip() or "~/.footnote-mcp/source_cache"
     return Path(root).expanduser() / "provider_cooldowns.json"
-_PROVIDER_COOLDOWN_DEFAULTS = {"brave": 300.0, "ddg": 120.0}
-_PROVIDER_FALLBACK_COOLDOWN = 180.0
-# Engines that can rest. Used to tell "this one is resting" from "there is
+
+
+class ProviderRefusedError(RuntimeError):
+    """The engine declined this request. The next query asks it again."""
+
+
+# The free engines a general search asks. Used to tell "this one is resting" from "there is
 # nothing left to ask", which must never happen.
-_BACKOFF_ENGINES = ("ddg", "brave", "exa", "parallel", "marginalia", "wiby")
+_BACKOFF_ENGINES = ("ddg", "brave", "exa", "parallel", "wiby")
 
 
 def _provider_cooldown_seconds(engine, response=None):
-    """Return a bounded rate-limit cooldown, honoring Retry-After when present."""
+    """How long the engine asked us to wait; 0 when it named no term."""
     env_name = f"FOOTNOTE_{engine.upper()}_COOLDOWN_SECONDS"
-    default = _PROVIDER_COOLDOWN_DEFAULTS.get(engine, _PROVIDER_FALLBACK_COOLDOWN)
     try:
-        seconds = max(0.0, float(os.getenv(env_name, default)))
-    except (TypeError, ValueError):
-        seconds = default
+        seconds = max(0.0, float(os.getenv(env_name, "0")))
+    except ValueError:
+        seconds = 0.0
     return retry_after_seconds(response, default=seconds, cap=3600.0)
 
 
@@ -135,6 +139,12 @@ def _start_provider_cooldown(engine, response=None):
         )
         _save_persisted_cooldowns()
     log.warning("[%s] Rate limited; cooling down for %.0fs", engine.upper(), seconds)
+
+
+def _refused(engine, response=None) -> ProviderRefusedError:
+    """Note a refusal, and return the error that tells it apart from an empty answer."""
+    _start_provider_cooldown(engine, response)
+    return ProviderRefusedError("refused this request, will be asked again next time")
 
 
 def _cooldown_remaining(engine) -> float:
@@ -377,8 +387,7 @@ def _cached_search(engine):
 
 # ── Escalation for a refused search request ────────────────────────────────
 #
-# The scraped engines used to give up on the first 202/429 and cool the
-# provider down for minutes. Two tiers already exist in infrastructure/browser.py for pages;
+# The scraped engines used to give up on the first 202/429. Two tiers already exist in infrastructure/browser.py for pages;
 # a refused search page is the same problem, so they are reused here:
 # a proxy (a different exit address) and headless Chromium (a real browser
 # fingerprint executing the page's JavaScript).
@@ -389,8 +398,12 @@ def _cached_search(engine):
 #   html/lite.duckduckgo.com -> a 273-byte "please email us" stub
 #   duckduckgo.com    -> 56 KB shell with no result nodes
 # So DuckDuckGo opts out: sending it through the browser would trade a clean
-# refusal for an empty page that parses to nothing and never trips the cooldown.
+# refusal for an empty page that parses to nothing and hides the refusal.
 _BROWSER_TIER_ENGINES = ("brave",)
+
+# Those engines are asked last, when the others found little, so waiting out one refusal is
+# worth it. The rest answer alongside each other, where one waiting would delay them all.
+_LAST_RESORT_RETRIES = 1
 
 # A rendered search page that is this small is an error stub, not results.
 _MIN_RENDERED_SEARCH_BYTES = 2000
@@ -400,14 +413,14 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
     """Fetch a search-results page. Returns (html, refusal).
 
     `refusal` is the 202/429 response only when every tier was refused; the
-    caller cools the provider down on that. A non-refusal failure returns
+    caller reports that. A non-refusal failure returns
     (None, None) so the caller can try another endpoint.
     """
     from footnote_mcp.infrastructure import browser as scraper
 
+    browser_can_help = engine.split("/")[0] in _BROWSER_TIER_ENGINES
     try:
-        # Other engines answer meanwhile, so waiting out a refusal here only delays them all.
-        resp = _get(url, lang, extra_headers=headers, max_retries=0)
+        resp = _get(url, lang, extra_headers=headers, max_retries=_LAST_RESORT_RETRIES if browser_can_help else 0)
     except Exception as exc:
         log.warning("[%s] request failed: %s", engine.upper(), exc)
         return None, None
@@ -417,8 +430,8 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
         if not blocked:
             return resp.text, None
         # Some engines answer a bot check with HTTP 200 and a challenge page
-        # instead of 429/202. Treat it as a refusal so the proxy, browser and
-        # cooldown tiers still see it.
+        # instead of 429/202. Treat it as a refusal so the proxy and
+        # browser tiers still see it.
         log.debug("[%s] HTTP 200 body looks blocked (%s)", engine.upper(), reason)
     elif resp.status_code not in (202, 429):
         log.warning("[%s] HTTP %s", engine.upper(), resp.status_code)
@@ -447,9 +460,8 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
                     return retry.text, None
                 refusal = retry if retry.status_code in (202, 429) or retry.status_code == 200 else refusal
 
-    # tier 3: a real browser, for the engines that serve one a real page. It gets past a
-    # bot check, but not a 429: that limit is on our address, which the browser shares.
-    if refusal.status_code != 429 and engine.split("/")[0] in _BROWSER_TIER_ENGINES and scraper._browser_enabled(None):
+    # tier 3: a real browser, for the engines that serve one a real page.
+    if browser_can_help and scraper._browser_enabled(None):
         html, _status, error = scraper._RENDERER.render(url, lang=lang)
         if error:
             log.debug("[%s] browser tier failed: %s", engine.upper(), error)

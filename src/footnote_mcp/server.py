@@ -10,12 +10,16 @@ from mcp.types import ToolAnnotations
 
 from .prompts import PROMPTS
 from .resources import PAGE_URI, PageServer, read_page
-from .tools import api
+from .tools import api, source_api
 
 INSTRUCTIONS = """\
 Use Footnote to answer questions from sources and to check claims against them.
-1. Find pages with web_search. Its snippets only help choose pages; do not cite them.
+1. Find pages. web_search covers everything; news_search, web_search_recent, encyclopedia_search,
+   papers_search and github_search each go straight to one kind of source. If one finds nothing
+   useful, try another or reword the query before giving up. Snippets only help choose pages;
+   do not cite them.
 2. Read a page with web_read, or get tables and files with web_extract.
+   web_crawl follows the links of a site and reads several of its pages.
    web_deep_search does steps 1 and 2 for several queries at once and returns passages to read.
 3. Before citing a fact, pass the claim and the exact source text to verify_claim.
    locate_claim_span finds the passage to quote; corroborate_claim compares several sources.
@@ -25,10 +29,16 @@ verdict is supported."""
 
 TOOLS = (
     (api.web_search, "Search the web"),
+    (source_api.news_search, "Search the news"),
+    (source_api.web_search_recent, "Search recent pages"),
+    (source_api.encyclopedia_search, "Look up in Wikipedia"),
+    (source_api.papers_search, "Search scientific papers"),
+    (source_api.github_search, "Search GitHub"),
     (api.web_read, "Read a page"),
     (api.web_deep_search, "Research a question"),
     (api.web_extract, "Extract tables and files"),
     (api.web_archive, "Find archived pages"),
+    (api.web_crawl, "Read a whole site"),
     (api.verify_claim, "Verify a claim"),
     (api.corroborate_claim, "Compare sources"),
     (api.locate_claim_span, "Locate a quote"),

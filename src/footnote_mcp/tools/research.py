@@ -5,9 +5,12 @@ from footnote_mcp.research.pipeline import run_deep_research
 from footnote_mcp.research.planner import ollama_json_call
 from footnote_mcp.tools.search import discover_sources
 
+# Tried when the first round finds little. The web is asked again by its own fallback.
+_WIDER_SOURCES = ("news", "encyclopedia", "papers", "github")
 _CALLER_LED_LIMITS = {
-    "max_fetch_seconds": 25,
+    "max_fetch_seconds": 15,
     "max_structured_files": 2,
+    "max_elapsed_seconds": 55,
     "initial_chunks_per_requirement": 24,  # enough to pick from several pages
 }
 _READ_PASSAGES = (
@@ -34,8 +37,7 @@ def web_deep_search(
     # A client waits for this answer, often for no more than a minute.
     limits = {} if model_json else _CALLER_LED_LIMITS
     budget = ResearchBudget(
-        # Without a research model the caller decides what to search for next.
-        max_iterations=max(1, max_iterations) if model_json else 1,
+        max_iterations=max(1, max_iterations),
         initial_fetch=min(8, fetch_limit),
         max_fetch=fetch_limit,
         **limits,
@@ -51,6 +53,7 @@ def web_deep_search(
         budget=budget,
         entailment_backend=entailment_backend,
         entailment_model=model,
+        widen_to=_WIDER_SOURCES,
     )
     if not result["answer_ready"] and result.get("passages"):
         result["next_step"] = _READ_PASSAGES

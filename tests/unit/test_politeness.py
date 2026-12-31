@@ -139,6 +139,14 @@ def test_get_remembers_a_blocked_url_in_the_negative_cache(monkeypatch):
     assert len(calls) == 1, "a negative-cached URL must not hit the network again"
 
 
+def test_a_rate_limited_url_may_be_asked_again(monkeypatch):
+    monkeypatch.setenv("FOOTNOTE_NEGCACHE_TTL", "60")
+    monkeypatch.setattr(fetch.http, "get", lambda *a, **k: FakeResp(429, ""))
+
+    assert fetch._get("https://busy.example/search", max_retries=0).status_code == 429
+    assert fetch._get("https://busy.example/search", max_retries=0).status_code == 429
+
+
 def test_a_404_is_returned_untouched(monkeypatch):
     slept = []
     monkeypatch.setattr(fetch.http, "get", lambda *a, **k: FakeResp(404, ""))

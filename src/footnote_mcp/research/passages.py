@@ -5,13 +5,30 @@ from __future__ import annotations
 from collections import Counter
 from itertools import chain, zip_longest
 
+from footnote_mcp.providers.common import _covers_query
 from footnote_mcp.research.models import ResearchRequirement
 from footnote_mcp.verification.spans import locate_claim_span
 
 MAX_PASSAGES = 12
 MAX_PASSAGE_CHARS = 1500
 _MAX_PASSAGES_PER_PAGE = 3
+# One page can be wrong or off the point; a second one lets the reader compare.
+_ENOUGH_PAGES = 2
 
+
+def _is_about(query: str, chunk: dict) -> bool:
+    return _covers_query(query, {"title": chunk.get("source_title", ""), "snippet": chunk.get("text", "")})
+
+
+def has_enough_passages(requirement: ResearchRequirement, ranked_chunks: list[dict[str, list[dict]]]) -> bool:
+    """Whether several pages say something about this requirement."""
+    pages = {
+        chunk.get("source_url")
+        for round_chunks in ranked_chunks
+        for chunk in round_chunks.get(requirement.id, [])
+        if _is_about(requirement.text, chunk)
+    }
+    return len(pages) >= _ENOUGH_PAGES
 
 
 def _clip(query: str, text: str) -> str:
@@ -30,8 +47,17 @@ def select_passages(
 
     ``text`` is the exact source text, ready for ``verify_claim``.
     """
+    # A later round looks further afield, so what it found on the point goes before
+    # what an earlier round found beside it.
     rankings = [
-        [(requirement.text, chunk) for round_chunks in ranked_chunks for chunk in round_chunks.get(requirement.id, [])]
+        sorted(
+            (
+                (requirement.text, chunk)
+                for round_chunks in ranked_chunks
+                for chunk in round_chunks.get(requirement.id, [])
+            ),
+            key=lambda item: not _is_about(*item),
+        )
         for requirement in requirements
     ]
     passages: list[dict[str, str]] = []
