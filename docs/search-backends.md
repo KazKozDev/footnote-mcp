@@ -5,6 +5,7 @@ first, followed by keyed providers and finally zero-key Bing, DuckDuckGo, Brave,
 Marginalia remains available as an explicit provider. Results are normalized to one shape
 regardless of backend. Every provider is relevance-filtered and deduplicated before
 cross-provider merging; repeated URLs from the same provider do not receive an agreement bonus.
+With `freshness` set, only DuckDuckGo is asked among the free scraped engines.
 
 | Provider | Env vars | Notes |
 |----------|----------|-------|

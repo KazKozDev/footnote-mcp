@@ -38,7 +38,8 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 
 **web_read** takes a `url` and returns extracted text, title, publication date when
 available, source classification and fetch diagnostics. Chromium fallback is automatic
-when installed and enabled. Use `use_cache=false` to request fresh content.
+when installed and enabled. Use `use_cache=false` to request fresh content. The text is cut
+at 12,000 characters; `text_length` gives the full size.
 
 **web_extract** takes a `url`. By default it detects the response format using headers,
 content and the URL. To override detection set `format` to `html`, `csv`, `tsv`, `xls`,
@@ -53,6 +54,7 @@ tables), `max_links` (50 HTML links), `lang` for PDF OCR and `use_cache` for cac
   `local_nli` and `openai`. `FOOTNOTE_ENTAILMENT_MODEL` picks the model for `ollama`
   (`qwen2.5:7b` by default) and `openai`; the latter calls the OpenAI-compatible server at
   `FOOTNOTE_OPENAI_BASE_URL` with an optional `FOOTNOTE_OPENAI_API_KEY`.
+  `local_nli` needs `pip install 'footnote-mcp[nli]'` and a model set in `FOOTNOTE_NLI_MODEL`.
 - **corroborate_claim** takes a `claim` and an array of `excerpts` with `source_url`
   and `text`. It reports each verdict and counts distinct supporting hosts.
 - **locate_claim_span** takes `claim` and `source_text`. It returns ranked passages
