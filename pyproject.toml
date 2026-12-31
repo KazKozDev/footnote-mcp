@@ -37,7 +37,7 @@ dependencies = [
     "trafilatura>=2.3",
     "rank-bm25>=0.2",
     "openpyxl>=3.1",
-    "pypdf>=4.0",
+    "pypdf>=7.2",
     "xlrd>=2.0",
     "pdfplumber>=0.11",
     "pytesseract>=0.3",
@@ -51,7 +51,7 @@ embed = ["transformers>=4.45", "torch>=2.0"]
 nli = ["transformers>=4.45", "torch>=2.0"]
 benchmark = [
     "huggingface-hub>=0.30",
-    "pyarrow>=18,<22",
+    "pyarrow>=26.0.1",
 ]
 
 [project.scripts]
@@ -63,6 +63,10 @@ Repository = "https://github.com/KazKozDev/footnote-mcp"
 Issues = "https://github.com/KazKozDev/footnote-mcp/issues"
 Documentation = "https://github.com/KazKozDev/footnote-mcp#readme"
 Changelog = "https://github.com/KazKozDev/footnote-mcp/releases"
+
+# Soup Sieve 3 and later, which fixes known vulnerabilities, needs Python 3.11.5.
+[tool.uv]
+environments = ["python_full_version >= '3.11.5'"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
