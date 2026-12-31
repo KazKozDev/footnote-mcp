@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 from footnote_mcp import providers as specialized_sources
 from footnote_mcp.providers.api import _freshness_window
-from footnote_mcp.providers.router import search
+from footnote_mcp.providers.router import search_with_status
 from footnote_mcp.research.semantic import semantic_rerank
 from footnote_mcp.verification.classify import classify_source
 
@@ -22,6 +22,12 @@ def web_search(
     sparql: str = "",
 ) -> dict:
     """Route specialized searches explicitly and preserve provider-specific metadata."""
+    if source == "news":
+        if provider != "auto" or semantic:
+            raise ValueError("semantic and provider apply only to web search")
+        news = web_search(query, lang, num, "news", freshness=freshness or "week")
+        # With no article in the feed, any page dated within the period is the next best thing.
+        return news if news["count"] else web_search(query, lang, num, freshness=freshness or "week")
     if source != "web" and (freshness or semantic or provider != "auto"):
         raise ValueError("freshness, semantic and provider apply only to web search")
     if kind and source != "github":
@@ -44,7 +50,7 @@ def web_search(
     if freshness and not window:
         raise ValueError("Use day, week, month or year for freshness")
     candidates = max(num * 2, 15) if semantic else num
-    results = search(query, num=candidates, lang=lang, provider=provider, freshness=window)
+    results, status = search_with_status(query, num=candidates, lang=lang, provider=provider, freshness=window)
 
     reranked = False
     if semantic and results:
@@ -58,6 +64,7 @@ def web_search(
         "provider": provider,
         "semantic": reranked,
         **({"window": window} if window else {}),
+        "provider_status": status,
         "count": len(results),
         "results": [
             {
@@ -67,6 +74,7 @@ def web_search(
                 "snippet": r["snippet"],
                 "score": r["score"],
                 "engines": r["engines"],
+                **({"published": r["published"]} if "published" in r else {}),
                 **({"attributions": r["attributions"]} if "attributions" in r else {}),
                 **({"licenses": r["licenses"]} if "licenses" in r else {}),
                 **({"semantic_score": r["semantic_score"]} if "semantic_score" in r else {}),
@@ -154,7 +162,7 @@ def _query_url(query: str) -> str:
 
 def select_discovery_sources(query: str, requested: list[str] | None = None) -> list[str]:
     """Choose intent-level sources; an explicit list always wins."""
-    allowed = {"web", "papers", "encyclopedia", "github", "archive"}
+    allowed = {"web", "news", "papers", "encyclopedia", "github", "archive"}
     if requested:
         selected = []
         for source in requested:
@@ -204,6 +212,8 @@ def discover_sources(
     for source_name in routed:
         if source_name == "web":
             responses[source_name] = web_search(query, lang=lang, num=per_source, provider=provider)
+        elif source_name == "news":
+            responses[source_name] = web_search(query, lang=lang, num=per_source, source="news")
         elif source_name == "papers":
             responses[source_name] = specialized_sources.papers_search(query, num=per_source, lang=lang)
         elif source_name == "encyclopedia":

@@ -12,12 +12,12 @@ from footnote_mcp.verification import corroboration, entailment, spans
 from . import read, research, search
 
 Backend = Literal["auto", "heuristic", "ollama", "openai", "local_nli"]
-Source = Literal["web", "papers", "crossref", "arxiv", "encyclopedia", "wikipedia", "wikidata", "github"]
+Source = Literal["web", "news", "papers", "crossref", "arxiv", "encyclopedia", "wikipedia", "wikidata", "github"]
 Positive = Annotated[int, Field(ge=1)]
 Provider = Annotated[
     str,
     Field(
-        description="auto, or one search provider: searxng, tavily, brave, ollama, exa, wiby, marginalia or scrape."
+        description="auto, or one search provider: searxng, tavily, brave, ollama, exa, parallel, news, wiby, marginalia or scrape."
     ),
 ]
 Url = Annotated[str, Field(description="Public http or https URL.")]
@@ -122,12 +122,12 @@ def web_search(
     source: Annotated[
         Source,
         Field(
-            description="Where to search. papers covers crossref and arxiv; encyclopedia covers wikipedia and wikidata."
+            description="Where to search. news returns dated articles from the last week, or from freshness; papers covers crossref and arxiv; encyclopedia covers wikipedia and wikidata."
         ),
     ] = "web",
     freshness: Annotated[
         Literal["day", "week", "month", "year"] | None,
-        Field(description="Only results from this period. Works with source=web."),
+        Field(description="Only results from this period. Works with source=web or news."),
     ] = None,
     kind: Annotated[
         Literal["repositories", "issues", "code", "commits"] | None,
@@ -135,7 +135,7 @@ def web_search(
     ] = None,
     sparql: Annotated[str, Field(description="Read-only SPARQL query. Works with source=wikidata.")] = "",
 ) -> SearchResult:
-    """Find sources. Use freshness for web, kind for GitHub and sparql for Wikidata. Read pages before citing."""
+    """Find sources. Use source=news for current events, freshness for web, kind for GitHub and sparql for Wikidata. Read pages before citing."""
     try:
         data = search.web_search(
             query, lang, num, provider, semantic, source, freshness or "", kind or "", sparql
@@ -164,8 +164,8 @@ def web_deep_search(
     ] = None,
     lang: Lang = "en",
     sources: Annotated[
-        list[Literal["web", "papers", "encyclopedia", "github", "archive"]] | None,
-        Field(description="Where to look. Leave out to choose automatically."),
+        list[Literal["web", "news", "papers", "encyclopedia", "github", "archive"]] | None,
+        Field(description="Where to look. Use news for current events. Leave out to choose automatically."),
     ] = None,
     provider: Provider = "auto",
     num: Annotated[int, Field(ge=1, description="Search results to consider per query.")] = 20,

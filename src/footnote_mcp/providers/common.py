@@ -74,7 +74,7 @@ _PROVIDER_COOLDOWN_DEFAULTS = {"brave": 300.0, "ddg": 120.0}
 _PROVIDER_FALLBACK_COOLDOWN = 180.0
 # Engines that can rest. Used to tell "this one is resting" from "there is
 # nothing left to ask", which must never happen.
-_BACKOFF_ENGINES = ("bing", "ddg", "brave", "marginalia", "wiby")
+_BACKOFF_ENGINES = ("ddg", "brave", "exa", "parallel", "marginalia", "wiby")
 
 
 def _provider_cooldown_seconds(engine, response=None):
@@ -137,6 +137,17 @@ def _start_provider_cooldown(engine, response=None):
     log.warning("[%s] Rate limited; cooling down for %.0fs", engine.upper(), seconds)
 
 
+def _cooldown_remaining(engine) -> float:
+    """Seconds until ``engine`` may be asked again; 0 when it is not resting."""
+    with _PROVIDER_COOLDOWN_LOCK:
+        _load_persisted_cooldowns()
+        return max(
+            0.0,
+            _PROVIDER_COOLDOWN_UNTIL.get(engine, 0.0) - time.monotonic(),
+            _PERSISTED_COOLDOWN_UNTIL.get(engine, 0.0) - time.time(),
+        )
+
+
 def _provider_on_cooldown(engine):
     now = time.monotonic()
     with _PROVIDER_COOLDOWN_LOCK:
@@ -173,6 +184,17 @@ def _search_terms(text):
         for token in re.findall(r"[\w]+", unquote(text).lower(), flags=re.UNICODE)
         if len(token) > 2 and token not in _SEARCH_STOPWORDS
     }
+
+
+def _covers_query(query, result) -> bool:
+    """Whether a result mentions at least half of the query's distinctive terms."""
+    query_terms = _search_terms(query)
+    distinctive = query_terms - _GENERIC_SEARCH_TERMS or query_terms
+    if not distinctive:
+        return True
+    needed = 1 if len(distinctive) == 1 else max(2, (len(distinctive) + 1) // 2)
+    text = f"{result.get('title', '')} {result.get('snippet', '')} {result.get('url', '')}"
+    return len(distinctive & _search_terms(text)) >= needed
 
 
 def _validate_result_relevance(query, results, engine):
@@ -255,6 +277,8 @@ def _prepare_source_results(query, results, engine):
 # non-empty result sets are stored: a block must never be cached as "no hits".
 
 _SEARCH_CACHE_DEFAULT_TTL = 86400.0
+# "The last day" goes stale much sooner than an ordinary query.
+_TIME_BOXED_CACHE_TTL = 900.0
 
 
 def _search_cache_dir() -> Path:
@@ -274,8 +298,7 @@ def _search_cache_key(engine, query, lang, num, extra="") -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _search_cache_get(key):
-    ttl = _search_cache_ttl()
+def _search_cache_get(key, ttl):
     if ttl <= 0:
         return None
     path = _search_cache_dir() / f"{key}.json"
@@ -340,7 +363,8 @@ def _cached_search(engine):
                 engine, query, lang, resolved,
                 "&".join(f"{k}={v}" for k, v in sorted(extra.items())),
             )
-            hit = _search_cache_get(key)
+            ttl = _search_cache_ttl()
+            hit = _search_cache_get(key, min(ttl, _TIME_BOXED_CACHE_TTL) if any(extra.values()) else ttl)
             if hit is not None:
                 log.debug("[%s] cache hit for %r", engine.upper(), query)
                 return hit[:resolved]
@@ -362,12 +386,11 @@ def _cached_search(engine):
 # Rendering a search page in Chromium only helps where the engine serves a real
 # page to a real browser. Measured against each endpoint:
 #   search.brave.com  -> 20 result snippets, parses
-#   www.bing.com      -> 10 li.b_algo, parses
 #   html/lite.duckduckgo.com -> a 273-byte "please email us" stub
 #   duckduckgo.com    -> 56 KB shell with no result nodes
 # So DuckDuckGo opts out: sending it through the browser would trade a clean
 # refusal for an empty page that parses to nothing and never trips the cooldown.
-_BROWSER_TIER_ENGINES = ("bing", "brave")
+_BROWSER_TIER_ENGINES = ("brave",)
 
 # A rendered search page that is this small is an error stub, not results.
 _MIN_RENDERED_SEARCH_BYTES = 2000
@@ -383,7 +406,8 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
     from footnote_mcp.infrastructure import browser as scraper
 
     try:
-        resp = _get(url, lang, extra_headers=headers)
+        # Other engines answer meanwhile, so waiting out a refusal here only delays them all.
+        resp = _get(url, lang, extra_headers=headers, max_retries=0)
     except Exception as exc:
         log.warning("[%s] request failed: %s", engine.upper(), exc)
         return None, None
@@ -423,8 +447,9 @@ def _search_fetch(engine, url, lang="en", headers=None, debug=False):
                     return retry.text, None
                 refusal = retry if retry.status_code in (202, 429) or retry.status_code == 200 else refusal
 
-    # tier 3: a real browser, for the engines that serve one a real page.
-    if engine.split("/")[0] in _BROWSER_TIER_ENGINES and scraper._browser_enabled(None):
+    # tier 3: a real browser, for the engines that serve one a real page. It gets past a
+    # bot check, but not a 429: that limit is on our address, which the browser shares.
+    if refusal.status_code != 429 and engine.split("/")[0] in _BROWSER_TIER_ENGINES and scraper._browser_enabled(None):
         html, _status, error = scraper._RENDERER.render(url, lang=lang)
         if error:
             log.debug("[%s] browser tier failed: %s", engine.upper(), error)

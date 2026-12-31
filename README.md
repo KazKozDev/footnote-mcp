@@ -77,14 +77,14 @@ Footnote can also run as a [hosted HTTP server](https://github.com/KazKozDev/foo
 <details>
 <summary><b>Is this a free web search MCP server?</b></summary>
 
-Yes. `web_search` asks Bing, DuckDuckGo, Brave and Wiby at once and merges the answers, with no key or account. It also searches papers, Wikipedia and GitHub.
+Yes. `web_search` asks DuckDuckGo, Exa, Parallel and Wiby at once and merges the answers, with no key or account. Brave steps in when they find little. It also searches dated news, papers, Wikipedia and GitHub.
 
 </details>
 
 <details>
 <summary><b>How does it relate to Brave Search, Tavily and Exa?</b></summary>
 
-They are search services, and Footnote can use them as [optional backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md), called only when the free results are thin. Footnote then reads the pages and checks claims against them.
+They are search services that Footnote uses as [backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md). Exa works without a key. Tavily and the Brave API need one and are called only when the free results are thin. Footnote then reads the pages and checks claims against them.
 
 </details>
 
@@ -98,7 +98,8 @@ Yes. `web_read` returns the text of a page, and `web_extract` returns tables and
 <details>
 <summary><b>Where does my data go?</b></summary>
 
-- Search queries go to the search engines, and pages are fetched from your IP address. Footnote sends no telemetry of its own.
+- Search queries go to the search engines. Exa may store them and use them to improve its products; switch it off with `FOOTNOTE_EXA_SEARCH=0`, and Parallel with `FOOTNOTE_PARALLEL_SEARCH=0`.
+- Pages are fetched from your IP address. Footnote sends no telemetry of its own.
 - Claims and excerpts are checked on your machine unless you choose a model on another server.
 - Pages and search results are cached in `~/.footnote-mcp/` and deleted after 30 days.
 - Local files are never read. Pages on `localhost` and your private network can be, unless you set `FOOTNOTE_BLOCK_PRIVATE_NETWORK=1`.

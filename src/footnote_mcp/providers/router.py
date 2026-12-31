@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor
 
 from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.providers.api import (
@@ -13,18 +13,19 @@ from footnote_mcp.providers.api import (
     search_searxng,
     search_tavily,
 )
-from footnote_mcp.providers.bing import search_bing
 from footnote_mcp.providers.brave import search_brave_scrape
 from footnote_mcp.providers.common import (
-    _GENERIC_SEARCH_TERMS,
+    _cooldown_remaining,
+    _covers_query,
     _prepare_source_results,
     _provider_on_cooldown,
-    _search_terms,
 )
 from footnote_mcp.providers.discovery import search_marginalia, search_wiby
 from footnote_mcp.providers.duckduckgo import search_ddg
 from footnote_mcp.providers.exa import exa_enabled, search_exa
 from footnote_mcp.providers.merge import _merge_engine_results, _normalize_url
+from footnote_mcp.providers.news import search_news
+from footnote_mcp.providers.parallel import parallel_enabled, search_parallel
 
 
 def _direct_providers():
@@ -34,9 +35,15 @@ def _direct_providers():
         "brave": search_brave,
         "ollama": search_ollama,
         "exa": search_exa,
+        "parallel": search_parallel,
+        "news": search_news,
         "wiby": search_wiby,
         "marginalia": search_marginalia,
     }
+
+
+# The direct providers that can limit results to a period.
+_DATED_PROVIDERS = frozenset({"tavily", "brave", "news"})
 
 
 def _configured_metered():
@@ -45,7 +52,6 @@ def _configured_metered():
         "tavily": bool(os.getenv("TAVILY_API_KEY")),
         "brave": bool(os.getenv("BRAVE_API_KEY")),
         "ollama": bool(os.getenv("OLLAMA_API_KEY")),
-        "exa": exa_enabled(),
     }
 
 
@@ -54,7 +60,7 @@ def _provider_order(provider):
 
     auto / auto+marginalia: configured SearXNG, then every provider that has its key set.
     A specific name forces just that provider. 'scrape' skips configured providers.
-    Zero-key Bing/DDG/Brave/Wiby discovery is always the final fallback.
+    The free engines are asked separately, by ``_run_free_providers``.
     Marginalia remains available only as an explicit provider because its shared
     public endpoint can be too slow for the default latency-sensitive path.
     """
@@ -107,67 +113,79 @@ def _strong_match_count(query, engine_results):
     metered provider that would have answered properly from ever being asked. A
     strong match covers at least half of the distinctive query terms.
     """
-    query_terms = _search_terms(query)
-    distinctive = query_terms - _GENERIC_SEARCH_TERMS or query_terms
-    if not distinctive:
-        return sum(len(results) for results in engine_results.values())
-
-    needed = 1 if len(distinctive) == 1 else max(2, (len(distinctive) + 1) // 2)
-    seen = set()
-    strong = 0
-    for results in engine_results.values():
-        for result in results:
-            url = _normalize_url(str(result.get("url") or ""))
-            if not url or url in seen:
-                continue
-            terms = _search_terms(
-                f"{result.get('title', '')} {result.get('snippet', '')} {result.get('url', '')}"
-            )
-            if len(distinctive & terms) >= needed:
-                seen.add(url)
-                strong += 1
-    return strong
+    return len({
+        _normalize_url(str(row["url"]))
+        for rows in engine_results.values()
+        for row in rows
+        if row.get("url") and _covers_query(query, row)
+    })
 
 
 def _provider_strategy():
     return (os.getenv("FOOTNOTE_PROVIDER_STRATEGY", "cost_aware") or "cost_aware").strip().lower()
 
 
-def _run_free_providers(query, num, lang, debug, with_marginalia=False, freshness=""):
-    """Query everything that costs nothing: self-hosted SearXNG and the scrapers."""
+def _free_jobs(query, num, lang, debug, with_marginalia, window) -> dict[str, tuple]:
+    """The free engines that answer in one request, as engine -> (function, arguments)."""
+    from footnote_mcp import config as core
+
+    limit = core.NUM_PER_ENGINE
+    jobs: dict[str, tuple] = {"ddg": (search_ddg, (query, limit, lang, debug, window[:1]))}
+    if window:
+        # Only engines that know dates: undated pages must not pass for recent ones.
+        jobs["news"] = (search_news, (query, limit, lang, window))
+    else:
+        jobs["wiby"] = (search_wiby, (query, limit, lang, debug))
+        if exa_enabled():
+            jobs["exa"] = (search_exa, (query, limit, lang))
+        if parallel_enabled():
+            jobs["parallel"] = (search_parallel, (query, limit, lang))
+        if with_marginalia:
+            jobs["marginalia"] = (search_marginalia, (query, limit, lang, debug))
+    if _searxng_url():
+        # Self-hosted: keyed, but unmetered, so it belongs with the free tier.
+        jobs["searxng"] = (search_searxng, (query, num, lang))
+    return jobs
+
+
+def _engine_answer(engine: str, future: Future) -> tuple[list, str]:
+    """An engine's results and a short note for the caller on how it did."""
+    try:
+        results = future.result()
+    except Exception as exc:
+        log.warning("[%s] Error: %s", engine.upper(), exc)
+        return [], f"failed: {exc}"
+    if results:
+        return results, f"{len(results)} results"
+    resting = _cooldown_remaining(engine)
+    return [], f"rate limited, retry in {resting:.0f}s" if resting else "no matching results"
+
+
+def _ask(jobs: dict[str, tuple]) -> dict[str, tuple[list, str]]:
+    """Ask engines at once; returns each one's results and status note."""
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        futures = {name: pool.submit(fn, *args) for name, (fn, args) in jobs.items()}
+    return {name: _engine_answer(name, future) for name, future in futures.items()}
+
+
+def _run_free_providers(
+    query, num, lang, debug, with_marginalia=False, freshness=""
+) -> tuple[dict[str, list], dict[str, str]]:
+    """Ask the free engines. Returns results and a status note per engine."""
     from footnote_mcp import config as core
 
     window = _freshness_window(freshness)
-    free: dict[str, list] = {"ddg": []}
-    jobs: dict[str, tuple] = {
-        # Only DuckDuckGo's HTML endpoint takes a date filter, so a time-boxed query
-        # asks it alone rather than diluting the merge with undated engines.
-        "ddg": (search_ddg, (query, core.NUM_PER_ENGINE, lang, debug, window[:1] if window else "")),
-    }
-    if not window:
-        free.update({"bing": [], "brave": [], "wiby": []})
-        jobs.update({
-            "bing": (search_bing, (query, core.NUM_PER_ENGINE, lang, debug)),
-            "brave": (search_brave_scrape, (query, core.NUM_PER_ENGINE, lang, debug)),
-            "wiby": (search_wiby, (query, core.NUM_PER_ENGINE, lang, debug)),
-        })
-        if with_marginalia:
-            free["marginalia"] = []
-            jobs["marginalia"] = (search_marginalia, (query, core.NUM_PER_ENGINE, lang, debug))
-    if _searxng_url():
-        # Self-hosted: keyed, but unmetered, so it belongs with the free tier.
-        free["searxng"] = []
-        jobs["searxng"] = (search_searxng, (query, num, lang))
-
-    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-        futures = {pool.submit(fn, *args): name for name, (fn, args) in jobs.items()}
-        for future in as_completed(futures):
-            engine = futures[future]
-            try:
-                free[engine] = _prepare_source_results(query, future.result(), engine)
-            except Exception as exc:
-                log.warning("[%s] Error: %s", engine.upper(), exc)
-    return free
+    answers = _ask(_free_jobs(query, num, lang, debug, with_marginalia, window))
+    found = _strong_match_count(query, {name: results for name, (results, _) in answers.items()})
+    if not window and found < _min_free_results():
+        # Brave hides result addresses behind redirects, so one search costs it a dozen
+        # requests and soon gets us refused. Worth it only when the others found little.
+        brave = (search_brave_scrape, (query, core.NUM_PER_ENGINE, lang, debug))
+        answers = {**answers, **_ask({"brave": brave})}
+    return (
+        {name: results for name, (results, _) in answers.items()},
+        {name: note for name, (_, note) in answers.items()},
+    )
 
 
 def _call_metered(query, num, lang, name, freshness=""):
@@ -186,26 +204,42 @@ def _call_metered(query, num, lang, name, freshness=""):
 
 def search(query, num=20, lang="en", debug=False, provider="auto", freshness=""):
     """Merge providers into one ranking. ``freshness`` time-boxes every provider."""
+    return search_with_status(query, num, lang, debug, provider, freshness)[0]
+
+
+def _explicit_status(name: str, results: list) -> dict[str, str]:
+    resting = _cooldown_remaining(name)
+    if results:
+        return {name: f"{len(results)} results"}
+    return {name: f"rate limited, retry in {resting:.0f}s" if resting else "no results; is it configured?"}
+
+
+def search_with_status(
+    query, num=20, lang="en", debug=False, provider="auto", freshness=""
+) -> tuple[list[dict], dict[str, str]]:
+    """``search``, plus a note per engine on what it returned or why it did not."""
     requested_provider = (provider or "auto").lower()
 
     # An explicitly selected provider remains isolated by definition.
     if requested_provider in _direct_providers():
         name = requested_provider
+        window = _freshness_window(freshness)
+        if window and name not in _DATED_PROVIDERS:
+            return [], {name: "cannot filter by date"}
+        dated = {"freshness": window} if window else {}
         try:
-            results = _call_metered(query, num, lang, name, freshness) if _freshness_window(freshness) \
-                else _prepare_source_results(
-                    query, _direct_providers()[name](query, num=num, lang=lang), name
-                )
+            results = _direct_providers()[name](query, num=num, lang=lang, **dated)
             if results:
                 log.info("[SEARCH] provider=%s -> %s results", name, len(results))
-                return _merge_engine_results({name: results}, num=num)
+                return _merge_engine_results({name: results}, num=num), _explicit_status(name, results)
             log.info("[SEARCH] provider=%s returned 0 results, trying next", name)
         except Exception as exc:
             log.warning("[SEARCH] provider %s failed: %s", name, exc)
-        return []
+            return [], {name: f"failed: {exc}"}
+        return [], _explicit_status(name, [])
 
     with_marginalia = requested_provider == "auto+marginalia"
-    combined = _run_free_providers(query, num, lang, debug, with_marginalia, freshness)
+    combined, status = _run_free_providers(query, num, lang, debug, with_marginalia, freshness)
     free_count = _strong_match_count(query, combined)
 
     if requested_provider != "scrape" and _provider_strategy() != "merge":
@@ -248,4 +282,5 @@ def search(query, num=20, lang="en", debug=False, provider="auto", freshness="")
 
     counts = ", ".join(f"{name.title()}: {len(results)}" for name, results in combined.items())
     log.info("[MERGE] %s; merging", counts)
-    return _merge_engine_results(combined, num=num)
+    metered = {name: f"{len(results)} results" for name, results in combined.items() if name not in status}
+    return _merge_engine_results(combined, num=num), {**status, **metered}

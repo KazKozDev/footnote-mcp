@@ -1,11 +1,13 @@
 # Search backends
 
 `web_search` routes through a provider layer. A configured zero-key SearXNG instance is tried
-first, followed by keyed providers and finally zero-key Bing, DuckDuckGo, Brave, and Wiby.
+first, followed by keyed providers and finally the zero-key engines: DuckDuckGo, Exa, Parallel, Wiby and Brave.
 Marginalia remains available as an explicit provider. Results are normalized to one shape
 regardless of backend. Every provider is relevance-filtered and deduplicated before
 cross-provider merging; repeated URLs from the same provider do not receive an agreement bonus.
-With `freshness` set, only DuckDuckGo is asked among the free scraped engines.
+With `freshness` set, only DuckDuckGo and the news feed are asked among the free engines, because
+the others do not date their results. `provider_status` in the answer says what each engine returned
+or why it did not, for example `rate limited, retry in 80s`.
 
 | Provider | Env vars | Notes |
 |----------|----------|-------|
@@ -13,18 +15,21 @@ With `freshness` set, only DuckDuckGo is asked among the free scraped engines.
 | Tavily | `TAVILY_API_KEY` | LLM-oriented search API. |
 | Brave | `BRAVE_API_KEY` | Independent web index. |
 | Ollama | `OLLAMA_API_KEY` | Hosted search on ollama.com, separate from a local Ollama. At most 10 results; no date filter, so it is skipped when `freshness` is set. |
-| Exa | `FOOTNOTE_EXA_SEARCH=1` | Keyless search through Exa's public MCP endpoint, with an unpublished rate limit. At most 10 results are requested; skipped when `freshness` is set. Queries go to Exa under [its terms](https://exa.ai/terms), which let it store them and use them to improve its products. |
-| Bing + DuckDuckGo + Brave | none | Default fallback; scraped, no key. |
+| Exa | none; `FOOTNOTE_EXA_SEARCH=0` switches it off | Keyless search through Exa's public MCP endpoint, with an unpublished rate limit. At most 10 results are requested; skipped when `freshness` is set. Queries go to Exa under [its terms](https://exa.ai/terms), which let it store them and use them to improve its products. |
+| Parallel | none; `FOOTNOTE_PARALLEL_SEARCH=0` switches it off | Keyless search through Parallel's public MCP endpoint. Results are not cached; skipped when `freshness` is set. |
+| News | none | Bing's news feed. Every article has a publication date in `published`. Used with `source="news"` or `freshness`. |
+| DuckDuckGo | none | Scraped, no key. |
+| Brave | none | Scraped, no key. Asked only when the other free engines find little, because it takes about ten extra requests to read result addresses. |
 | Wiby | none | Public JSON endpoint; result metadata includes required Wiby attribution. |
 | Marginalia | none | Shared public API; result metadata preserves its `CC-BY-NC-SA 4.0` license. |
 
 ## Free first, metered only if needed
 
 Under the default strategy, `auto` does **not** call every configured provider on every query.
-The free tier runs first — Bing, DuckDuckGo, Brave and Wiby, plus a self-hosted SearXNG, which
-is keyed but unmetered. Only if that returns fewer than `FOOTNOTE_MIN_FREE_RESULTS` strong
-matches (default `3`) is a metered provider called, and then just one: Tavily, the Brave API,
-Ollama and Exa take turns, so one quota is not drained while the others sit unused. If the chosen
+The free tier runs first — DuckDuckGo, Exa, Parallel and Wiby, plus a self-hosted SearXNG, then
+Brave if they find little. Only if that returns fewer than `FOOTNOTE_MIN_FREE_RESULTS` strong
+matches (default `3`) is a metered provider called, and then just one: Tavily, the Brave API
+and Ollama take turns, so one quota is not drained while the others sit unused. If the chosen
 one answers empty, exactly one alternate is tried.
 
 | Variable | Default | Effect |
@@ -38,7 +43,7 @@ metered tier to fall back on when the free one comes up thin.
 Marginalia is excluded from `auto` because its shared public endpoint can be slow; use
 `provider="auto+marginalia"` to include it, or `provider="marginalia"` to isolate it. Force one
 isolated backend with the `provider` argument
-(`searxng`/`tavily`/`brave`/`ollama`/`exa`/`wiby`/`marginalia`/`scrape`); forcing one whose key is
+(`searxng`/`tavily`/`brave`/`ollama`/`exa`/`parallel`/`news`/`wiby`/`marginalia`/`scrape`); forcing one whose key is
 missing returns nothing rather than falling back. Brave and DuckDuckGo enter a temporary
 cooldown after rate limiting; override the defaults with `FOOTNOTE_BRAVE_COOLDOWN_SECONDS` and
 `FOOTNOTE_DDG_COOLDOWN_SECONDS`.
@@ -49,18 +54,19 @@ The public MCP surface is organized by user intent rather than by HTTP API:
 
 | Intent tool | Backends | Routing notes |
 |-------------|----------|---------------|
+| `web_search(source="news")` | Bing news feed | Dated articles from the last week, or from `freshness`. Falls back to pages DuckDuckGo dates within the period. |
 | `web_search(source="papers")` | Crossref + arXiv | Select `crossref` or `arxiv` for a single index. |
 | `web_search(source="encyclopedia")` | Wikipedia + Wikidata | Entity search by default; optional read-only SPARQL for structured facts. |
 | `web_search(source="github")` | GitHub REST search | Public zero-key requests work at GitHub's unauthenticated rate limit; `GITHUB_TOKEN` is optional. |
 | `web_archive` | Wayback + Common Crawl | Accepts a URL/host pattern. `fetch_text=true` attempts archived-content extraction. |
 
-All four return `title`, `url`, `snippet`, `published`, `authors`, `source`, and
+The others return `title`, `url`, `snippet`, `published`, `authors`, `source`, and
 `source_type` where those fields apply.
 
 ## Deep search
 
 `web_deep_search` is a separate, slower research loop. It accepts an optional `sources`
-array (`web`, `papers`, `encyclopedia`, `github`, `archive`); with an empty array it always
+array (`web`, `news`, `papers`, `encyclopedia`, `github`, `archive`); with an empty array it always
 uses general web discovery and adds specialized sources when the query signals their intent.
 
 By default the calling model does the thinking. It passes its own `queries`, the server searches
@@ -105,13 +111,13 @@ than a bill. Three things defend it.
 live DuckDuckGo from a cool IP at one request per second: 2 accepted without
 those headers, 7 with them.
 
-**Repeat queries are answered from disk.** Results from Bing, DuckDuckGo and
+**Repeat queries are answered from disk.** Results from DuckDuckGo, Exa and
 Brave are cached for `FOOTNOTE_SEARCH_CACHE_TTL` seconds (default 86400) under
 `FOOTNOTE_SEARCH_CACHE` (default `~/.footnote-mcp/search_cache/`). A refusal is
 never cached, so a block does not turn into a day of empty answers.
 
 **A refusal escalates before it gives up.** A `202`/`429` is retried through a
-rotating proxy when `FOOTNOTE_PROXIES` is set, and then — for Bing and Brave —
+rotating proxy when `FOOTNOTE_PROXIES` is set, and then — for Brave, unless it answered 429 —
 rendered in headless Chromium. Only when every tier is refused does the
 provider go into cooldown.
 

@@ -6,6 +6,7 @@ from footnote_mcp.infrastructure.fetch import _get
 from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.infrastructure.rate_limit import BLOCK_STATUSES
 from footnote_mcp.providers.common import (
+    _covers_query,
     _prepare_source_results,
     _provider_on_cooldown,
     _start_provider_cooldown,
@@ -71,7 +72,8 @@ def search_wiby(query, num=None, lang="en", debug=False):
         if len(results) >= num:
             break
 
-    results = _prepare_source_results(query, results, "wiby")
+    # Wiby matches any single word of the query, so most rows are about something else.
+    results = _prepare_source_results(query, [row for row in results if _covers_query(query, row)], "wiby")
     if debug:
         log.debug("[WIBY] %s results", len(results))
     return results

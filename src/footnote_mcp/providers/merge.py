@@ -30,6 +30,7 @@ def _merge_engine_results(engine_results, num=20):
                     merged[norm]["attributions"].add(result["attribution"])
                 if result.get("license"):
                     merged[norm]["licenses"].add(result["license"])
+                merged[norm]["published"] = merged[norm]["published"] or result.get("published")
             else:
                 merged[norm] = {
                     "title": result["title"],
@@ -39,6 +40,7 @@ def _merge_engine_results(engine_results, num=20):
                     "engines": {engine_name},
                     "attributions": {result["attribution"]} if result.get("attribution") else set(),
                     "licenses": {result["license"]} if result.get("license") else set(),
+                    "published": result.get("published"),
                 }
 
     # Agreement bonus: +30% per extra engine that also returned the URL.
@@ -57,6 +59,8 @@ def _merge_engine_results(engine_results, num=20):
             "score": round(entry["score"], 3),
             "engines": sorted(entry["engines"]),
         }
+        if entry["published"]:
+            item["published"] = entry["published"]
         if entry["attributions"]:
             item["attributions"] = sorted(entry["attributions"])
         if entry["licenses"]:

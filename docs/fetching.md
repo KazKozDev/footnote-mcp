@@ -36,7 +36,7 @@ JavaScript-rendered pages.
 Only `http` and `https` URLs are fetched; `file://` and other schemes are always refused.
 
 Search requests use the same ladder in a reduced form: a refused search page is
-retried through a proxy, and for Bing and Brave rendered in Chromium. See
+retried through a proxy, and for Brave rendered in Chromium. See
 [search-backends.md](search-backends.md#surviving-a-rate-limit).
 
 The HTTP fetcher uses [per-domain rate limits](../src/footnote_mcp/infrastructure/rate_limit.py)

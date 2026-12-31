@@ -9,17 +9,18 @@ from footnote_mcp.tools import search as tools_search
 def test_web_search_formats_results(monkeypatch):
     monkeypatch.setattr(
         tools_search,
-        "search",
-        lambda query, num=10, lang="en", provider="auto", freshness="": [
+        "search_with_status",
+        lambda query, num=10, lang="en", provider="auto", freshness="": ([
             {"title": "A", "url": "https://example.com/a", "snippet": "sa", "score": 1.0, "engines": ["x"]},
             {"title": "B", "url": "https://example.com/b", "snippet": "sb", "score": 0.5, "engines": ["y"]},
-        ],
+        ], {"x": "1 results", "y": "1 results"}),
     )
 
     result = tools_search.web_search("query", lang="en", num=2)
 
     assert result["query"] == "query"
     assert result["count"] == 2
+    assert result["provider_status"] == {"x": "1 results", "y": "1 results"}
     assert result["results"][0] == {
         "title": "A",
         "url": "https://example.com/a",
@@ -159,10 +160,24 @@ def test_web_read_does_not_cache_error_and_empty(monkeypatch):
 def test_web_search_freshness(monkeypatch):
     def fake_search(query, **kwargs):
         assert kwargs["freshness"] == "week"
-        return []
+        return [], {}
 
-    monkeypatch.setattr(tools_search, "search", fake_search)
+    monkeypatch.setattr(tools_search, "search_with_status", fake_search)
     assert tools_search.web_search("news", freshness="week")["window"] == "week"
+
+
+def test_news_falls_back_to_dated_pages_when_the_feed_is_empty(monkeypatch):
+    asked = []
+    row = {"title": "A", "url": "https://example.com/a", "snippet": "", "score": 1.0, "engines": ["ddg"]}
+
+    def fake_search(query, provider, freshness, **kwargs):
+        asked.append((provider, freshness))
+        return ([], {"news": "no matching results"}) if provider == "news" else ([row], {"ddg": "1 results"})
+
+    monkeypatch.setattr(tools_search, "search_with_status", fake_search)
+
+    assert tools_search.web_search("q", source="news")["count"] == 1
+    assert asked == [("news", "week"), ("auto", "week")]
 
 
 def test_web_search_specialized(monkeypatch):
