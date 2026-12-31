@@ -3,7 +3,7 @@
   "name": "io.github.KazKozDev/footnote-mcp",
   "description": "MCP server for web research with verifiable citations",
   "title": "Footnote",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "repository": {
     "url": "https://github.com/KazKozDev/footnote-mcp",
     "source": "github",
@@ -14,7 +14,7 @@
     {
       "registryType": "pypi",
       "identifier": "footnote-mcp",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "transport": {
         "type": "stdio"
       },

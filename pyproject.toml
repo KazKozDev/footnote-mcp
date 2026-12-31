@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "footnote-mcp"
-version = "0.3.0"
+version = "0.3.1"
 description = "MCP server for web research with verifiable citations"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -66,7 +66,7 @@ Changelog = "https://github.com/KazKozDev/footnote-mcp/releases"
 
 # Soup Sieve 3 and later, which fixes known vulnerabilities, needs Python 3.11.5.
 [tool.uv]
-environments = ["python_full_version >= '3.11.5'"]
+environments = ["python_full_version >= '3.11.5' and sys_platform != 'emscripten'"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
