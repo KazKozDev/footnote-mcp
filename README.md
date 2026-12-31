@@ -1,12 +1,12 @@
-# Footnote — MCP server for web research
+# Footnote — Web research MCP server for Claude and Cursor
 
-Let your AI assistant search the web, read the sources, and check each claim against the text it quotes.
+Free web search for your AI assistant, with no API key. It finds pages, reads them, and checks each claim against the text it quotes.
 
 A search tool hands the model snippets. Footnote fetches the page itself, and flags a claim whose numbers are not in the source.
 
 <img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/promo.gif" alt="An AI claims the Eiffel Tower was built from 1884 to 1889; Footnote reads the Wikipedia page, finds 1887 and marks the claim unsupported" width="820">
 
-Core features need no API keys · 8 read-only tools · Works with any MCP client over stdio
+Core features need no API keys · 8 read-only tools · Claude, Cursor and any other MCP client over stdio
 
 <!-- mcp-name: io.github.KazKozDev/footnote-mcp -->
 
@@ -40,7 +40,7 @@ The assistant calls `verify_claim`, which catches the wrong number (trimmed):
 
 If the client cannot find `uvx`, use the full path printed by `which uvx` (`where uvx` on Windows). Without uv, run `pip install footnote-mcp` on Python 3.11 or newer, then `python -m playwright install chromium`, and set `"command": "footnote-mcp"` with no `args`.
 
-## Tools
+## Tools for web search, page reading and fact-checking
 
 | Tool | What it does |
 |---|---|
@@ -66,6 +66,20 @@ Parameters are described in [Tools](https://github.com/KazKozDev/footnote-mcp/bl
 Everything works without configuration. You can add [search providers](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md), [proxies and a hosted scraper](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/fetching.md), or a [model that judges claims](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#check-evidence). All variables are listed in [.env.example](https://github.com/KazKozDev/footnote-mcp/blob/main/.env.example).
 
 Footnote can also run as a [hosted HTTP server](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/hosting.md) with an API key and a rate limit per user.
+
+## FAQ
+
+### Is this a free web search MCP server?
+
+Yes. `web_search` asks Bing, DuckDuckGo, Brave and Wiby at once and merges the answers, with no key or account. It also searches papers, Wikipedia and GitHub.
+
+### How does it relate to Brave Search, Tavily and Exa?
+
+They are search services, and Footnote can use them as [optional backends](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/search-backends.md), called only when the free results are thin. Footnote then reads the pages and checks claims against them.
+
+### Can it scrape pages and extract content?
+
+Yes. `web_read` returns the text of a page, and `web_extract` returns tables and files as structured data. Pages that need JavaScript open in headless Chromium.
 
 ## Where your data goes
 
