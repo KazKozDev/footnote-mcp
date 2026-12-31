@@ -1,4 +1,4 @@
-# Footnote — Web Research MCP Server
+# Footnote — Web Research MCP Server for Claude & Cursor
 
 Free web search for Claude, Cursor and other AI assistants, with no API key. It finds pages, reads them, and checks each claim against the text it quotes.
 
@@ -20,6 +20,8 @@ You need [uv](https://docs.astral.sh/uv/getting-started/installation/). Install 
 uvx --from footnote-mcp playwright install chromium
 ```
 
+### Set up web search in Claude Code, Cursor or another MCP client
+
 Add the server to your client's MCP config, or use [Add to Cursor](https://cursor.com/install-mcp?name=footnote&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJmb290bm90ZS1tY3AiXX0%3D):
 
 ```json
@@ -27,6 +29,8 @@ Add the server to your client's MCP config, or use [Add to Cursor](https://curso
 ```
 
 In Claude Code, run `claude mcp add footnote -- uvx footnote-mcp`.
+
+### Check your first claim
 
 Restart the client and ask:
 
