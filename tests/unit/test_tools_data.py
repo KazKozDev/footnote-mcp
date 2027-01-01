@@ -216,6 +216,35 @@ def test_classify_source_categories():
     assert classify.classify_source("https://example.com", text_sample="Please enable JavaScript")["source_type"] == "interactive"
 
 
+def test_classify_source_official_government_domains():
+    official = [
+        "https://www.cdc.gov/x",
+        "https://www.gov.uk/x",
+        "https://www.abs.gov.au/x",
+        "https://www.legifrance.gouv.fr/x",
+        "https://ec.europa.eu/x",
+        "https://www.india.gov.in/x",
+        "https://pib.gov.in/x",
+        "https://www.nic.in/x",
+        "https://www.govt.nz/x",
+        "https://www.canada.gc.ca/x",
+        "https://www.canada.ca/x",
+    ]
+    for url in official:
+        assert classify.classify_source(url)["source_type"] == "official", url
+
+    lookalikes = [
+        "https://gov.uk.example.com/x",
+        "https://notgov.uk/x",
+        "https://fakegov.in/x",
+        "https://fakecanada.ca/x",
+        "https://gov.in.example.com/x",
+        "https://example.com/gov.uk",
+    ]
+    for url in lookalikes:
+        assert classify.classify_source(url)["source_type"] != "official", url
+
+
 def test_entailment_heuristic_auto_and_ollama_fallback(monkeypatch):
     contradicted = entailment.evidence_entailment("2026-05-01 rate 90.1", "2026-05-01 rate 91.2", backend="heuristic")
     invalid = entailment.evidence_entailment("a", "a", backend="bad")
