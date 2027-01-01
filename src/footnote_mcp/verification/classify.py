@@ -26,6 +26,7 @@ def classify_source(url: str, status_code: int | None = None, content_type: str 
         "gouv.fr",
         "europa.eu",
         "gc.ca",
+        "canada.ca",
         "gov.br",
         "gob.mx",
         "gob.es",

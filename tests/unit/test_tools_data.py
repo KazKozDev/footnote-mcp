@@ -198,6 +198,7 @@ def test_classify_source_official_government_domains():
         "https://www.nic.in/x",
         "https://www.govt.nz/x",
         "https://www.canada.gc.ca/x",
+        "https://www.canada.ca/x",
     ]
     for url in official:
         assert classify.classify_source(url)["source_type"] == "official", url
@@ -206,6 +207,7 @@ def test_classify_source_official_government_domains():
         "https://gov.uk.example.com/x",
         "https://notgov.uk/x",
         "https://fakegov.in/x",
+        "https://fakecanada.ca/x",
         "https://gov.in.example.com/x",
         "https://example.com/gov.uk",
     ]
