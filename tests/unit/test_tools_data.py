@@ -420,3 +420,68 @@ def test_concurrent_cache_updates_merge_fields(tmp_path, monkeypatch):
     assert saved is not None
     assert all(saved[str(i)] == "источник" for i in range(len(payloads)))
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+def test_table_spans_and_duplicate_headers():
+    from bs4 import BeautifulSoup
+
+    from footnote_mcp.extraction.tables import _table_to_rows
+
+    table = BeautifulSoup("""
+        <table><tr><th>City</th><th colspan="2">Change</th><th>Change_2</th></tr>
+        <tr><td rowspan="2">Oslo</td><td colspan="2">3</td><td>4</td></tr>
+        <tr><td>5</td><td>6</td><td>7</td></tr></table>
+    """, "html.parser").table
+    result = _table_to_rows(table)
+    assert len(set(result["columns"])) == 4
+    assert [list(row.values()) for row in result["rows"]] == [
+        ["Oslo", "3", "3", "4"], ["Oslo", "5", "6", "7"],
+    ]
+
+
+def test_table_rejects_unreasonable_spans():
+    from bs4 import BeautifulSoup
+
+    from footnote_mcp.extraction.tables import _table_to_rows
+
+    table = BeautifulSoup("""
+        <table><tr><th>Name</th><th>Value</th></tr>
+        <tr><td rowspan="oops">a</td><td colspan="999999999">1</td></tr>
+        <tr><td rowspan="-3">b</td><td colspan="0">2</td></tr></table>
+    """, "html.parser").table
+    assert _table_to_rows(table)["rows"] == [{"Name": "a", "Value": "1"}, {"Name": "b", "Value": "2"}]
+
+
+
+def test_span_expansion_limit_marks_partial_results(monkeypatch):
+    from bs4 import BeautifulSoup
+
+    from footnote_mcp.extraction import tables
+
+    monkeypatch.setattr(tables, "_MAX_TABLE_CELLS", 6)
+    soup = BeautifulSoup("""
+        <table><tr><th>A</th><th>B</th></tr>
+        <tr><td colspan="2">one</td></tr>
+        <tr><td colspan="3">two</td></tr></table>
+    """, "html.parser")
+    result = tables._html_tables(soup, max_tables=1, max_rows=10)[0]
+    assert result["truncated"] is True
+    assert result["rows"] == [{"A": "one", "B": "one"}]
+
+
+@pytest.mark.parametrize("body", [
+    '<tbody><tr><td rowspan="2">a</td><td>1</td></tr></tbody>'
+    '<tbody><tr><td>b</td><td>2</td></tr></tbody>',
+    '<tr><td><table><tr><td rowspan="2">a</td></tr></table></td><td>1</td></tr>'
+    '<tr><td>b</td><td>2</td></tr>',
+])
+def test_rowspans_stay_in_their_own_table_and_group(body):
+    from bs4 import BeautifulSoup
+
+    from footnote_mcp.extraction.tables import _table_to_rows
+
+    header = "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+    table = BeautifulSoup(f"<table>{header}{body}</table>", "html.parser").table
+    result = _table_to_rows(table)
+    assert result["columns"] == ["Name", "Value"]
+    assert result["rows"] == [{"Name": "a", "Value": "1"}, {"Name": "b", "Value": "2"}]

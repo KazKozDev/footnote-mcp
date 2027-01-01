@@ -194,7 +194,7 @@ def fetch_research_document(
         original_count = len(parsed_table.get("rows", []))
         parsed_table["rows"] = parsed_table.get("rows", [])[:max_rows]
         parsed_table["table_index"] = table_index
-        parsed_table["truncated"] = original_count > len(parsed_table["rows"])
+        parsed_table["truncated"] = parsed_table.get("truncated", False) or original_count > len(parsed_table["rows"])
         table_chunks, count = _parsed_file_chunks(
             {"file_type": "html_table", "tables": [parsed_table]}, fetched_url
         )
