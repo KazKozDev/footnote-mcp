@@ -10,11 +10,40 @@ def classify_source(url: str, status_code: int | None = None, content_type: str 
     path = urlparse(url).path.lower()
     source_type = "aggregator"
     reasons = []
-    official_tlds = (".gov", ".int")
+    # Government domains, matched on whole host labels below so lookalikes
+    # such as gov.uk.example.com or notgov.uk do not count. Most countries
+    # put their government under a second-level label (gov.uk, gouv.fr),
+    # not a bare .gov.
+    official_suffixes = (
+        "gov",
+        "int",
+        "mil",
+        "gov.uk",
+        "gov.au",
+        "gov.in",
+        "nic.in",
+        "govt.nz",
+        "gouv.fr",
+        "europa.eu",
+        "gc.ca",
+        "gov.br",
+        "gob.mx",
+        "gob.es",
+        "go.jp",
+        "go.kr",
+        "gov.sg",
+        "gov.za",
+        "gov.pl",
+        "gov.ie",
+        "gov.gr",
+        "gov.cn",
+        "gov.hk",
+        "gov.tw",
+    )
     forum_hosts = ("reddit.", "stackoverflow.", "quora.", "forum", "bitcointalk")
     blog_markers = ("blog", "medium.com", "substack.com", "wordpress", "blogspot")
 
-    if host.endswith(official_tlds):
+    if any(host == suffix or host.endswith(f".{suffix}") for suffix in official_suffixes):
         source_type = "official"
         reasons.append("official domain")
     elif any(marker in host for marker in forum_hosts):
