@@ -365,6 +365,7 @@ def test_concurrent_cache_updates_merge_fields(tmp_path, monkeypatch):
 
 def test_table_spans_and_duplicate_headers():
     from bs4 import BeautifulSoup
+
     from footnote_mcp.extraction.tables import _table_to_rows
 
     table = BeautifulSoup("""
@@ -381,6 +382,7 @@ def test_table_spans_and_duplicate_headers():
 
 def test_table_rejects_unreasonable_spans():
     from bs4 import BeautifulSoup
+
     from footnote_mcp.extraction.tables import _table_to_rows
 
     table = BeautifulSoup("""
@@ -394,6 +396,7 @@ def test_table_rejects_unreasonable_spans():
 
 def test_span_expansion_limit_marks_partial_results(monkeypatch):
     from bs4 import BeautifulSoup
+
     from footnote_mcp.extraction import tables
 
     monkeypatch.setattr(tables, "_MAX_TABLE_CELLS", 6)
@@ -415,6 +418,7 @@ def test_span_expansion_limit_marks_partial_results(monkeypatch):
 ])
 def test_rowspans_stay_in_their_own_table_and_group(body):
     from bs4 import BeautifulSoup
+
     from footnote_mcp.extraction.tables import _table_to_rows
 
     header = "<thead><tr><th>Name</th><th>Value</th></tr></thead>"

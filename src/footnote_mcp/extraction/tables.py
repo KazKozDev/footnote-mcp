@@ -9,7 +9,6 @@ from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
-
 # Bound both individual spans and the padded output of sparse tables.
 _MAX_SPAN = 1000
 _MAX_TABLE_CELLS = 250_000
