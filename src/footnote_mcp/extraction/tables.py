@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
+from email.message import Message
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -73,8 +75,52 @@ def _download_links(soup: BeautifulSoup, fetched_url: str, max_links: int) -> li
     return downloads
 
 
-def _parse_csv_bytes(data: bytes, max_rows: int) -> dict:
-    text = data.decode("utf-8-sig", errors="replace")
+def _csv_charset(content_type: str) -> str | None:
+    message = Message()
+    message["content-type"] = content_type or ""
+    charset = message.get_content_charset()
+    return charset.lower() if charset else None
+
+
+def _looks_like_windows_1251(text: str) -> bool:
+    letters = [char for char in text if char.isalpha()]
+    latin1 = sum(1 for char in letters if "\u00c0" <= char <= "\u00ff")
+    return latin1 >= 4 and latin1 / len(letters) > 0.5
+
+
+def _decode_csv_bytes(data: bytes, content_type: str = "") -> str:
+    if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        return data.decode("utf-32", errors="replace")
+    if data.startswith(codecs.BOM_UTF8):
+        return data.decode("utf-8-sig")
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors="replace")
+    charset = _csv_charset(content_type)
+    if charset:
+        try:
+            return data.decode(charset)
+        except (LookupError, UnicodeDecodeError):
+            pass
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+    cp1252 = data.decode("cp1252", errors="replace")
+    if "\ufffd" not in cp1252:
+        if _looks_like_windows_1251(cp1252):
+            try:
+                return data.decode("cp1251")
+            except UnicodeDecodeError:
+                pass
+        return cp1252
+    try:
+        return data.decode("cp1251")
+    except UnicodeDecodeError:
+        return data.decode("utf-8-sig", errors="replace")
+
+
+def _parse_csv_bytes(data: bytes, max_rows: int, content_type: str = "") -> dict:
+    text = _decode_csv_bytes(data, content_type)
     sample = text[:2048]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")

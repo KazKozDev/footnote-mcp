@@ -87,7 +87,7 @@ def _parse_document(
     if file_type == "auto":
         file_type = _detect_format(url, data, content_type)
     if file_type in {"csv", "tsv"}:
-        parsed = _parse_csv_bytes(data, max_rows=max_rows)
+        parsed = _parse_csv_bytes(data, max_rows=max_rows, content_type=content_type)
     elif file_type == "xlsx":
         parsed = _parse_xlsx_bytes(data, max_rows=max_rows)
     elif file_type == "xls":

@@ -121,6 +121,48 @@ def test_web_parse_file_parses_csv_tsv_xlsx_json_and_cache(monkeypatch, tmp_path
     assert calls["count"] == 4
 
 
+def test_web_parse_file_decodes_csv_encodings(monkeypatch, tmp_path):
+    _patch_cache_dir(monkeypatch, tmp_path)
+    payloads = {
+        "https://example.com/utf8-bom.csv": ("city\nKöln\n".encode("utf-8-sig"), "text/csv"),
+        "https://example.com/utf16.csv": ("city\nМосква\n".encode("utf-16"), "text/csv"),
+        "https://example.com/windows-1251.csv": (
+            "city\nМосква\n".encode("cp1251"),
+            "text/csv; charset=windows-1251",
+        ),
+        "https://example.com/windows-1251-fallback.csv": (
+            "city\nМосква\n".encode("cp1251"),
+            "text/csv",
+        ),
+        "https://example.com/windows-1252.csv": (
+            "city\nMálaga\n".encode("cp1252"),
+            "text/csv",
+        ),
+        "https://example.com/declared-utf8.csv": (
+            "city\nZürich\n".encode("utf-8"),
+            'text/csv; charset="UTF-8"',
+        ),
+    }
+
+    def fake_fetch_bytes(url, lang="en", timeout=20):
+        data, content_type = payloads[url]
+        return data, content_type, None
+
+    monkeypatch.setattr(files, "_fetch_bytes", fake_fetch_bytes)
+
+    expected = {
+        "https://example.com/utf8-bom.csv": "Köln",
+        "https://example.com/utf16.csv": "Москва",
+        "https://example.com/windows-1251.csv": "Москва",
+        "https://example.com/windows-1251-fallback.csv": "Москва",
+        "https://example.com/windows-1252.csv": "Málaga",
+        "https://example.com/declared-utf8.csv": "Zürich",
+    }
+    for url, city in expected.items():
+        result = files.web_parse_file(url, use_cache=False)
+        assert result["tables"][0]["rows"][0]["city"] == city, url
+
+
 def test_web_parse_file_reports_download_and_unknown_type(monkeypatch, tmp_path):
     _patch_cache_dir(monkeypatch, tmp_path)
     monkeypatch.setattr(files, "_fetch_bytes", lambda url, lang="en", timeout=20: (None, "", "boom"))
