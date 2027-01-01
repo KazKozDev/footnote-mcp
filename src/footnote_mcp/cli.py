@@ -2,12 +2,20 @@
 
 import argparse
 import json
+from importlib.metadata import version
 
 from .infrastructure.health import build_research_debug_report, startup_health_check
 
 
+class _VersionAction(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        print(version("footnote-mcp"))
+        parser.exit(0)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="footnote MCP server")
+    parser.add_argument("--version", nargs=0, action=_VersionAction, help="Print the installed version and exit")
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("health", help="Check optional dependencies and cache availability")
     report = commands.add_parser("debug-report", help="Summarize a research run as JSON")
