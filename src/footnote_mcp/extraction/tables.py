@@ -86,7 +86,7 @@ def _decode_csv(data: bytes, content_type: str) -> str:
     charset = header.get_content_charset()
     if charset:
         try:
-            return data.decode(charset)
+            return data.decode(charset, errors="replace")
         except (LookupError, ValueError):
             pass
     try:

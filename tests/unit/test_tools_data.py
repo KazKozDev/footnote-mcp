@@ -376,3 +376,9 @@ def test_csv_encoding(encoding, header, city):
     data = f"City,Id\n{city},1\n".encode(encoding)
     result = files._parse_document("https://example.com/data.csv", data, header, "en", 5)
     assert result["tables"][0]["rows"] == [{"City": city, "Id": "1"}]
+
+
+def test_declared_csv_charset_preserves_valid_cells_with_damaged_bytes():
+    data = "City,Id\nMünchen,1\n".encode("utf-8") + b"Bad\xff,2\n"
+    result = files._parse_document("https://example.com/data.csv", data, "text/csv; charset=utf-8", "en", 5)
+    assert [row["City"] for row in result["tables"][0]["rows"]] == ["München", "Bad\ufffd"]
