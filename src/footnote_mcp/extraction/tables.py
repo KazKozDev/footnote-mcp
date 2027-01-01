@@ -10,24 +10,71 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 
+# Bound both individual spans and the padded output of sparse tables.
+_MAX_SPAN = 1000
+_MAX_TABLE_CELLS = 250_000
+
+
+def _span(cell, attr):
+    raw = str(cell.get(attr, "1")).strip()
+    if len(raw) > 4 or not raw.isdecimal():
+        return 1
+    value = int(raw)
+    return value if 1 <= value <= _MAX_SPAN else 1
+
+
 def _table_to_rows(table) -> dict:
     caption_el = table.find("caption")
     caption = caption_el.get_text(" ", strip=True) if caption_el else ""
     rows = []
     max_cols = 0
+    truncated = False
+    pending = {}
     for tr in table.find_all("tr"):
-        cells = tr.find_all(["th", "td"])
-        row = [cell.get_text(" ", strip=True) for cell in cells]
-        if row:
-            rows.append(row)
-            max_cols = max(max_cols, len(row))
+        values = {col: text for col, (text, _) in pending.items()}
+        pending = {col: (text, left - 1) for col, (text, left) in pending.items() if left > 1}
+        col = 0
+        for cell in tr.find_all(["th", "td"], recursive=False):
+            text = cell.get_text(" ", strip=True)
+            height = _span(cell, "rowspan")
+            for _ in range(_span(cell, "colspan")):
+                while col in values:
+                    col += 1
+                if (col + 1) * (len(rows) + 1) > _MAX_TABLE_CELLS:
+                    truncated = True
+                    break
+                values[col] = text
+                if height > 1:
+                    pending[col] = (text, height - 1)
+                col += 1
+            if truncated:
+                break
+        if truncated:
+            break
+        if values:
+            width = max(values) + 1
+            if max(max_cols, width) * (len(rows) + 1) > _MAX_TABLE_CELLS:
+                truncated = True
+                break
+            max_cols = max(max_cols, width)
+            rows.append([values.get(i, "") for i in range(width)])
     if not rows:
         return {"caption": caption, "columns": [], "rows": []}
 
     first = rows[0]
     header_like = table.find("th") is not None or len(set(first)) == len(first)
     if header_like:
-        columns = [col or f"column_{idx + 1}" for idx, col in enumerate(first)]
+        columns = []
+        used = set()
+        counts = {}
+        for idx in range(max_cols):
+            base = (first[idx] if idx < len(first) else "") or f"column_{idx + 1}"
+            name = base
+            while name in used:
+                counts[base] = counts.get(base, 1) + 1
+                name = f"{base}_{counts[base]}"
+            used.add(name)
+            columns.append(name)
         data_rows = rows[1:]
     else:
         columns = [f"column_{idx + 1}" for idx in range(max_cols)]
@@ -37,7 +84,10 @@ def _table_to_rows(table) -> dict:
     for row in data_rows:
         padded = row + [""] * (len(columns) - len(row))
         normalized.append({columns[idx]: padded[idx] for idx in range(len(columns))})
-    return {"caption": caption, "columns": columns, "rows": normalized}
+    result = {"caption": caption, "columns": columns, "rows": normalized}
+    if truncated:
+        result["truncated"] = True
+    return result
 
 
 def _html_tables(soup: BeautifulSoup, max_tables: int, max_rows: int) -> list[dict]:
@@ -53,7 +103,7 @@ def _html_tables(soup: BeautifulSoup, max_tables: int, max_rows: int) -> list[di
         parsed["rows"] = parsed["rows"][:max_rows]
         parsed["row_count"] = len(parsed["rows"])
         parsed["total_row_count"] = total_rows
-        parsed["truncated"] = total_rows > len(parsed["rows"])
+        parsed["truncated"] = parsed.get("truncated", False) or total_rows > len(parsed["rows"])
         tables.append(parsed)
 
     return tables
