@@ -7,7 +7,7 @@ Free web search for Claude, Cursor and other AI assistants, with no API key. It 
 
 <img src="https://raw.githubusercontent.com/KazKozDev/footnote-mcp/main/assets/promo.gif" alt="An AI claims the Eiffel Tower was built from 1884 to 1889; Footnote reads the Wikipedia page, finds 1887 and marks the claim unsupported" width="820">
 
-Core features need no API keys · 8 read-only tools · Claude, Cursor and any other MCP client over stdio
+Core features need no API keys · 14 read-only tools · Claude, Cursor and any other MCP client over stdio
 
 <!-- mcp-name: io.github.KazKozDev/footnote-mcp -->
 
@@ -120,6 +120,10 @@ Yes. `web_read` returns the text of a page, and `web_extract` returns tables and
 - **`web_deep_search` leaves the conclusions to your model.** The passages it returns are not verified yet.
 
 Upgrading from 0.2.x? Version 0.3.0 [renamed the tools](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#migration) and needs Python 3.11.
+
+## Contributing
+
+New to the project? Start with a [good first issue](https://github.com/KazKozDev/footnote-mcp/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Larger tasks that need an owner are marked [help wanted](https://github.com/KazKozDev/footnote-mcp/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22). Setup and tests are described in [CONTRIBUTING](https://github.com/KazKozDev/footnote-mcp/blob/main/CONTRIBUTING.md); the test suite needs no network or API keys.
 
 ---
 
