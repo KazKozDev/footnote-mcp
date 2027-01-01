@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
+import re
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -73,8 +75,71 @@ def _download_links(soup: BeautifulSoup, fetched_url: str, max_links: int) -> li
     return downloads
 
 
-def _parse_csv_bytes(data: bytes, max_rows: int) -> dict:
-    text = data.decode("utf-8-sig", errors="replace")
+def _charset_from_content_type(content_type: str) -> str:
+    match = re.search(r"charset\s*=\s*\"?([^\";\s]+)", content_type or "", re.IGNORECASE)
+    if not match:
+        return ""
+    label = match.group(1).strip().lower()
+    # Browsers read these labels as windows-1252 (WHATWG encoding standard);
+    # older Excel and government exports rely on that for characters like €.
+    if label in {"iso-8859-1", "iso8859-1", "latin1", "us-ascii", "ascii"}:
+        return "cp1252"
+    try:
+        return codecs.lookup(label).name
+    except LookupError:
+        return ""
+
+
+def _guess_legacy_encoding(data: bytes) -> str:
+    """Pick between the two legacy encodings older exports use most.
+
+    Cyrillic text in windows-1251 is long runs of high bytes (every letter),
+    while windows-1252 text has isolated high bytes among ASCII letters
+    (Köln, Málaga). Runs of three or more high bytes point to cp1251.
+    """
+    run = 0
+    for byte in data:
+        run = run + 1 if byte >= 0x80 else 0
+        if run >= 3:
+            return "cp1251"
+    return "cp1252"
+
+
+def _decode_csv_text(data: bytes, content_type: str = "") -> str:
+    # A byte-order mark is the file naming its own encoding; trust it first.
+    for bom, encoding in (
+        (codecs.BOM_UTF32_LE, "utf-32"),
+        (codecs.BOM_UTF32_BE, "utf-32"),
+        (codecs.BOM_UTF8, "utf-8-sig"),
+        (codecs.BOM_UTF16_LE, "utf-16"),
+        (codecs.BOM_UTF16_BE, "utf-16"),
+    ):
+        if data.startswith(bom):
+            return data.decode(encoding, errors="replace")
+    # UTF-16 without a BOM (some Excel exports): ASCII text has a NUL in
+    # every second byte, on one side or the other.
+    if len(data) >= 4:
+        even_nuls = sum(1 for byte in data[0::2] if byte == 0)
+        odd_nuls = sum(1 for byte in data[1::2] if byte == 0)
+        pairs = len(data) // 2
+        if odd_nuls > pairs * 0.3 and even_nuls == 0:
+            return data.decode("utf-16-le", errors="replace")
+        if even_nuls > pairs * 0.3 and odd_nuls == 0:
+            return data.decode("utf-16-be", errors="replace")
+    charset = _charset_from_content_type(content_type)
+    if charset:
+        try:
+            return data.decode(charset)
+        except (UnicodeDecodeError, LookupError):
+            pass  # the header lied; fall through to detecting it ourselves
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode(_guess_legacy_encoding(data), errors="replace")
+
+
+def _parse_csv_bytes(data: bytes, max_rows: int, content_type: str = "") -> dict:
+    text = _decode_csv_text(data, content_type)
     sample = text[:2048]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")

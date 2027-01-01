@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from footnote_mcp.extraction import files
+from footnote_mcp.extraction import files, tables
 from footnote_mcp.infrastructure import cache
 from footnote_mcp.infrastructure import health as diagnostics
 from footnote_mcp.verification import classify, entailment
@@ -119,6 +119,27 @@ def test_web_parse_file_parses_csv_tsv_xlsx_json_and_cache(monkeypatch, tmp_path
     assert xlsx_result["tables"][0]["sheet"] == "Rates"
     assert json_result["json"]["rows"][0]["date"] == "2026-05-01"
     assert calls["count"] == 4
+
+
+def test_parse_csv_bytes_decodes_non_utf8_encodings():
+    def city(data, content_type=""):
+        parsed = tables._parse_csv_bytes(data, max_rows=10, content_type=content_type)
+        return parsed["tables"][0]["rows"][0]["city"]
+
+    # UTF-8 with and without a BOM works as before.
+    assert city("city\nKöln\n".encode()) == "Köln"
+    assert city(b"\xef\xbb\xbf" + "city\nKöln\n".encode()) == "Köln"
+    # UTF-16 with a BOM (Excel's "Unicode text" export).
+    assert city("city\nМосква\n".encode("utf-16")) == "Москва"
+    # A charset in the Content-Type header is honoured.
+    assert city("city\nМосква\n".encode("cp1251"), "text/csv; charset=windows-1251") == "Москва"
+    assert city("city\nKöln\n".encode("cp1252"), 'text/csv; charset="iso-8859-1"') == "Köln"
+    # No charset and not valid UTF-8: fall back to a sensible guess.
+    assert city("city\nKöln\n".encode("cp1252")) == "Köln"
+    assert city("city\nMálaga\n".encode("cp1252")) == "Málaga"
+    assert city("city\nМосква\n".encode("cp1251")) == "Москва"
+    # An unknown charset label is ignored instead of breaking parsing.
+    assert city("city\nKöln\n".encode(), "text/csv; charset=not-a-real-charset") == "Köln"
 
 
 def test_web_parse_file_reports_download_and_unknown_type(monkeypatch, tmp_path):
