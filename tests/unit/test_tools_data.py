@@ -361,3 +361,15 @@ def test_concurrent_cache_updates_merge_fields(tmp_path, monkeypatch):
     assert saved is not None
     assert all(saved[str(i)] == "источник" for i in range(len(payloads)))
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+@pytest.mark.parametrize("host", [
+    "gov.uk", "www.gov.uk", "www.abs.gov.au", "www.legifrance.gouv.fr", "ec.europa.eu",
+])
+def test_official_domains(host):
+    assert classify.classify_source(f"https://{host}/x")["source_type"] == "official"
+
+
+@pytest.mark.parametrize("host", ["gov.uk.example.com", "notgov.uk", "noteuropa.eu"])
+def test_official_domain_lookalikes(host):
+    assert classify.classify_source(f"https://{host}/x")["source_type"] == "aggregator"

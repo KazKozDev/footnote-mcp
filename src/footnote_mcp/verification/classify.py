@@ -10,11 +10,11 @@ def classify_source(url: str, status_code: int | None = None, content_type: str 
     path = urlparse(url).path.lower()
     source_type = "aggregator"
     reasons = []
-    official_tlds = (".gov", ".int")
+    official_domains = ("gov.uk", "gov.au", "gouv.fr", "europa.eu")
     forum_hosts = ("reddit.", "stackoverflow.", "quora.", "forum", "bitcointalk")
     blog_markers = ("blog", "medium.com", "substack.com", "wordpress", "blogspot")
 
-    if host.endswith(official_tlds):
+    if host.endswith((".gov", ".int")) or any(host == d or host.endswith("." + d) for d in official_domains):
         source_type = "official"
         reasons.append("official domain")
     elif any(marker in host for marker in forum_hosts):
