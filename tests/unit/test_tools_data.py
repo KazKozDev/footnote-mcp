@@ -405,3 +405,20 @@ def test_span_expansion_limit_marks_partial_results(monkeypatch):
     result = tables._html_tables(soup, max_tables=1, max_rows=10)[0]
     assert result["truncated"] is True
     assert result["rows"] == [{"A": "one", "B": "one"}]
+
+
+@pytest.mark.parametrize("body", [
+    '<tbody><tr><td rowspan="2">a</td><td>1</td></tr></tbody>'
+    '<tbody><tr><td>b</td><td>2</td></tr></tbody>',
+    '<tr><td><table><tr><td rowspan="2">a</td></tr></table></td><td>1</td></tr>'
+    '<tr><td>b</td><td>2</td></tr>',
+])
+def test_rowspans_stay_in_their_own_table_and_group(body):
+    from bs4 import BeautifulSoup
+    from footnote_mcp.extraction.tables import _table_to_rows
+
+    header = "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+    table = BeautifulSoup(f"<table>{header}{body}</table>", "html.parser").table
+    result = _table_to_rows(table)
+    assert result["columns"] == ["Name", "Value"]
+    assert result["rows"] == [{"Name": "a", "Value": "1"}, {"Name": "b", "Value": "2"}]

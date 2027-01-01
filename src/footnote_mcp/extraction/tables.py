@@ -30,7 +30,13 @@ def _table_to_rows(table) -> dict:
     max_cols = 0
     truncated = False
     pending = {}
+    group = None
     for tr in table.find_all("tr"):
+        if tr.find_parent("table") is not table:
+            continue
+        if tr.parent is not group:
+            group = tr.parent
+            pending.clear()
         values = {col: text for col, (text, _) in pending.items()}
         pending = {col: (text, left - 1) for col, (text, left) in pending.items() if left > 1}
         col = 0
