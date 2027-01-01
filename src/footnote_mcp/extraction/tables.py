@@ -116,15 +116,17 @@ def _decode_csv_text(data: bytes, content_type: str = "") -> str:
     ):
         if data.startswith(bom):
             return data.decode(encoding, errors="replace")
-    # UTF-16 without a BOM (some Excel exports): ASCII text has a NUL in
-    # every second byte, on one side or the other.
+    # UTF-16 without a BOM (some Excel exports): ASCII characters carry a
+    # NUL in every second byte, on one side or the other. Mostly non-ASCII
+    # text (a long Cyrillic list) has few NULs, but they still all sit on
+    # the same side, and plain UTF-8/legacy CSV text never contains a NUL
+    # at all, so same-side NULs are enough on their own.
     if len(data) >= 4:
         even_nuls = sum(1 for byte in data[0::2] if byte == 0)
         odd_nuls = sum(1 for byte in data[1::2] if byte == 0)
-        pairs = len(data) // 2
-        if odd_nuls > pairs * 0.3 and even_nuls == 0:
+        if odd_nuls >= 2 and even_nuls == 0:
             return data.decode("utf-16-le", errors="replace")
-        if even_nuls > pairs * 0.3 and odd_nuls == 0:
+        if even_nuls >= 2 and odd_nuls == 0:
             return data.decode("utf-16-be", errors="replace")
     charset = _charset_from_content_type(content_type)
     if charset:
@@ -135,6 +137,16 @@ def _decode_csv_text(data: bytes, content_type: str = "") -> str:
     try:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
+        # A mostly UTF-8 file with an isolated damaged byte: keep the valid
+        # sequences and replace only the damage, instead of recoding the
+        # whole file as a legacy encoding and mojibake-ing every value.
+        # Legacy text fails this check because almost no byte sequence in
+        # it is valid UTF-8, so replacements outnumber decoded letters.
+        replaced = data.decode("utf-8-sig", errors="replace")
+        replacements = replaced.count("\ufffd")
+        decoded_letters = sum(1 for char in replaced if ord(char) > 127 and char != "\ufffd")
+        if decoded_letters >= 4 and decoded_letters >= 4 * replacements:
+            return replaced
         return data.decode(_guess_legacy_encoding(data), errors="replace")
 
 

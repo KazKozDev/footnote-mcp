@@ -140,6 +140,15 @@ def test_parse_csv_bytes_decodes_non_utf8_encodings():
     assert city("city\nМосква\n".encode("cp1251")) == "Москва"
     # An unknown charset label is ignored instead of breaking parsing.
     assert city("city\nKöln\n".encode(), "text/csv; charset=not-a-real-charset") == "Köln"
+    # UTF-16 without a BOM, mostly Cyrillic: only the header and the line
+    # separators carry NUL bytes, but they all sit on the same side.
+    assert city(("city\n" + "Москва\n" * 10).encode("utf-16-le")) == "Москва"
+    assert city(("city\n" + "Москва\n" * 10).encode("utf-16-be")) == "Москва"
+    # Mostly UTF-8 with one damaged byte: the valid Cyrillic survives and
+    # only the damaged byte is replaced, instead of the whole file being
+    # recoded as windows-1251.
+    damaged = "city\nМосква,Санкт-Петербург,Новосибирск\n".encode()[:-5] + b"\xff\n"
+    assert city(damaged) == "Москва"
 
 
 def test_web_parse_file_reports_download_and_unknown_type(monkeypatch, tmp_path):
