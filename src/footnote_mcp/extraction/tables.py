@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
+from email.message import Message
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -73,8 +75,29 @@ def _download_links(soup: BeautifulSoup, fetched_url: str, max_links: int) -> li
     return downloads
 
 
-def _parse_csv_bytes(data: bytes, max_rows: int) -> dict:
-    text = data.decode("utf-8-sig", errors="replace")
+def _decode_csv(data: bytes, content_type: str) -> str:
+    if data.startswith(codecs.BOM_UTF8):
+        return data.decode("utf-8-sig", errors="replace")
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16", errors="replace")
+
+    header = Message()
+    header["Content-Type"] = content_type
+    charset = header.get_content_charset()
+    if charset:
+        try:
+            return data.decode(charset)
+        except (LookupError, ValueError):
+            pass
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        # Legacy Excel exports often omit the Windows code page.
+        return data.decode("cp1252", errors="replace")
+
+
+def _parse_csv_bytes(data: bytes, max_rows: int, content_type: str = "") -> dict:
+    text = _decode_csv(data, content_type)
     sample = text[:2048]
     try:
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")

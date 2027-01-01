@@ -361,3 +361,18 @@ def test_concurrent_cache_updates_merge_fields(tmp_path, monkeypatch):
     assert saved is not None
     assert all(saved[str(i)] == "источник" for i in range(len(payloads)))
     assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+@pytest.mark.parametrize(("encoding", "header", "city"), [
+    ("utf-8", "text/csv", "Köln"),
+    ("utf-8-sig", "text/csv", "Köln"),
+    ("utf-16", "text/csv", "東京"),
+    ("utf-16", "text/csv; charset=utf-8", "東京"),
+    ("cp1251", 'text/csv; Charset="windows-1251"', "Москва"),
+    ("cp1252", "text/csv", "Málaga"),
+    ("cp1252", "text/csv; charset=unknown", "Köln"),
+])
+def test_csv_encoding(encoding, header, city):
+    data = f"City,Id\n{city},1\n".encode(encoding)
+    result = files._parse_document("https://example.com/data.csv", data, header, "en", 5)
+    assert result["tables"][0]["rows"] == [{"City": city, "Id": "1"}]
