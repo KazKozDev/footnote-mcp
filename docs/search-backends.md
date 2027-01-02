@@ -1,12 +1,14 @@
 # Search backends
 
-`web_search` routes through a provider layer. A configured zero-key SearXNG instance is tried
-first, followed by keyed providers and finally the zero-key engines: DuckDuckGo, Exa, Parallel, Wiby and Brave.
-Marginalia remains available as an explicit provider. Results are normalized to one shape
-regardless of backend. Every provider is relevance-filtered and deduplicated before
-cross-provider merging; repeated URLs from the same provider do not receive an agreement bonus.
-With `freshness` set, only DuckDuckGo and the news feed are asked among the free engines, because
-the others do not date their results. `provider_status` in the answer says what each engine returned
+`web_search` starts with free providers. A configured SearXNG instance joins that first group.
+Marginalia is available as an explicit provider. Footnote merges duplicate URLs and ignores
+tracking parameters and `highlight` when comparing links. Distinct document IDs remain separate.
+The original URLs are preserved for reading and citation.
+
+With `freshness`, the free tier uses DuckDuckGo, the news feed and any configured SearXNG instance.
+Each result must have a parseable publication date within the requested period. Footnote excludes
+undated, stale and future results before ranking. This can leave fewer than `num` results.
+`provider_status` in the answer says what each engine returned
 or why it did not, for example `rate limited, retry in 80s`.
 
 | Provider | Env vars | Notes |
@@ -29,10 +31,10 @@ Under the default strategy, `auto` does **not** call every configured provider o
 The free tier runs first — DuckDuckGo, Exa, Parallel and Wiby, plus a self-hosted SearXNG, then,
 if they find little, Brave, the news feed, Wikipedia with Wikidata, and Crossref with arXiv at the same
 time. From these sources only results that mention at least half of the query's distinctive words are kept.
-With `freshness` set this second step is skipped, because most of them cannot filter by date. Only if that returns fewer than `FOOTNOTE_MIN_FREE_RESULTS` strong
-matches (default `3`) is a metered provider called, and then just one: Tavily, the Brave API
-and Ollama take turns, so one quota is not drained while the others sit unused. If the chosen
-one answers empty, exactly one alternate is tried.
+With `freshness` set, Footnote skips that second step. If the free tier returns fewer than
+`FOOTNOTE_MIN_FREE_RESULTS` strong matches (default `3`), Footnote tries a configured
+metered provider. Tavily, the Brave API and Ollama take turns. If the first one returns
+nothing usable, Footnote tries at most one alternate.
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -56,7 +58,7 @@ The public MCP surface is organized by user intent rather than by HTTP API:
 
 | Intent tool | Backends | Routing notes |
 |-------------|----------|---------------|
-| `news_search` | Bing news feed | Dated articles from the last week, or from `freshness`. Falls back to pages DuckDuckGo dates within the period. |
+| `news_search` | Bing news feed | Dated articles from the last week, or from `freshness`. Falls back to web results dated within the same period. |
 | `papers_search` | Crossref + arXiv | Set `source` to `crossref` or `arxiv` for a single index. |
 | `encyclopedia_search` | Wikipedia + Wikidata | Entity search by default; optional read-only SPARQL for structured facts. |
 | `github_search` | GitHub REST search | Public zero-key requests work at GitHub's unauthenticated rate limit; `GITHUB_TOKEN` is optional. |

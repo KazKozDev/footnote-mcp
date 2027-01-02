@@ -3,7 +3,7 @@
 The stdio and HTTP servers expose the same 14 tools. Set `FOOTNOTE_TOOLS` to a
 comma-separated subset to restrict both listing and calls. Restart the server after changes.
 
-## Results in 0.3.0
+## Results
 
 Each tool advertises an `outputSchema` and returns `structuredContent` plus a JSON
 text representation. Additional fields vary by source and file format. The SDK
@@ -16,7 +16,7 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 - **web_search** requires `query`. It accepts `freshness` (`day`, `week`, `month` or `year`),
   `provider` and `semantic`. Use `num` to limit results and `lang` to select a language. When the
   web has little, it also looks in news, Wikipedia and papers. Results include source
-  classifications. Search snippets are for discovery. Read the source before verifying a claim.
+  classifications. A time filter excludes results without a usable publication date. Search snippets are for discovery. Read the source before verifying a claim.
 - **news_search**, **web_search_recent**, **encyclopedia_search**, **papers_search** and
   **github_search** each search one kind of source; see the table below. When Wikipedia, the paper
   indexes or GitHub have little on the query, web results are added, and `provider_status` shows it.
@@ -42,7 +42,7 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 | `news_search` | `freshness`, a week by default. |
 | `web_search_recent` | `freshness`, a month by default. |
 | `encyclopedia_search` | `source`: `wikipedia`, `wikidata` or both. Accepts a read-only `sparql` query for Wikidata. |
-| `papers_search` | `source`: `crossref`, `arxiv` or both. |
+| `papers_search` | `source`: `crossref`, `arxiv` or both. Exact title matches come first among the returned candidates. |
 | `github_search` | `kind`: `repositories` (default), `issues`, `code` or `commits`. |
 
 ## Read and extract
@@ -51,6 +51,12 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 available, source classification and fetch diagnostics. Chromium fallback is automatic
 when installed and enabled. Use `use_cache=false` to request fresh content. Each response contains
 up to 12,000 characters. Pass `next_offset` as `offset` to continue. `text_length` gives the full size.
+
+For example, if the response contains `"next_offset": 12000`, call `web_read` again
+with the same URL and `"offset": 12000`. Continue until `next_offset` is absent.
+Offsets count characters in the extracted text, not PDF pages. If the source changes,
+start again at offset zero. When all attempts end in a CAPTCHA, the tool reports an error
+and does not save the challenge as page content.
 
 **web_extract** takes a `url`. By default it detects the response format using headers,
 content and the URL. To override detection set `format` to `html`, `csv`, `tsv`, `xls`,

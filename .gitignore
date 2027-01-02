@@ -29,3 +29,8 @@ benchmarks/results/
 # Media binaries
 *.mov
 *.mp4
+
+# Local documentation checklists and drafts
+README-TODO.md
+README-PROMO.md
+README-agent-guide.md
