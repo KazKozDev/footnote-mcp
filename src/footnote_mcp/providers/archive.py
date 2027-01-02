@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import re
+import time
 from urllib.parse import urlencode, urlparse
 
 from bs4 import BeautifulSoup
@@ -15,6 +16,9 @@ from footnote_mcp.extraction.html import extract_content
 from footnote_mcp.infrastructure.fetch import _get, fetch_page
 from footnote_mcp.providers.shared import _dedupe, _empty, _json_get
 
+# The fetch layer may try twice, so this keeps a stalled index within a client's usual limit.
+COMMON_CRAWL_TIMEOUT_SECONDS = 20
+WAYBACK_RETRY_DELAY_SECONDS = 3
 _BLANK_LINE_RE = re.compile(rb"\r?\n\r?\n")
 
 
@@ -41,9 +45,13 @@ def _common_crawl_search(url: str, num: int, fetch_text: bool) -> dict:
             "limit": max(1, min(num, 50)),
         }
     )
-    data, _content_type, fetch_error = _fetch_bytes(query_url, timeout=30)
-    if fetch_error or not data:
-        return _empty(url, "common_crawl", fetch_error or "empty Common Crawl response")
+    data, _content_type, fetch_error = _fetch_bytes(query_url, timeout=COMMON_CRAWL_TIMEOUT_SECONDS)
+    if fetch_error == "HTTP 404":  # how the index says it holds no captures
+        return _empty(url, "common_crawl", "no captures found")
+    if fetch_error:
+        return _empty(url, "common_crawl", f"Common Crawl did not answer: {fetch_error}")
+    if not data:
+        return _empty(url, "common_crawl", "empty Common Crawl response")
 
     captures = []
     for line in data.decode("utf-8", errors="replace").splitlines():
@@ -96,9 +104,28 @@ def _common_crawl_search(url: str, num: int, fetch_text: bool) -> dict:
     return {"query": url, "source": "common_crawl", "count": len(captures), "results": captures}
 
 
+def _wayback_failure(payload: object) -> str:
+    """Return the archive's own error, which it sends with HTTP 200 and an empty snapshot list."""
+    if not isinstance(payload, dict) or payload.get("archived_snapshots") or not payload.get("error"):
+        return ""
+    error = payload["error"]
+    return str(error.get("message") or error.get("code") or error) if isinstance(error, dict) else str(error)
+
+
+def _wayback_lookup(api: str, lang: str) -> tuple[object | None, str | None]:
+    """Query the availability API, repeating once if the archive itself failed."""
+    payload, error = _json_get(api, lang=lang)
+    if error or not _wayback_failure(payload):
+        return payload, error
+    time.sleep(WAYBACK_RETRY_DELAY_SECONDS)
+    payload, error = _json_get(api, lang=lang)
+    failure = _wayback_failure(payload)
+    return payload, error or (f"Wayback Machine failed, try again later: {failure}" if failure else None)
+
+
 def _wayback_search(url: str, timestamp: str, lang: str, fetch_text: bool) -> dict:
     api = "https://archive.org/wayback/available?" + urlencode({"url": url, **({"timestamp": timestamp} if timestamp else {})})
-    payload, error = _json_get(api, lang=lang)
+    payload, error = _wayback_lookup(api, lang)
     if error or not isinstance(payload, dict):
         return _empty(url, "wayback", error or "invalid Wayback response")
     closest = ((payload.get("archived_snapshots") or {}).get("closest") or {})

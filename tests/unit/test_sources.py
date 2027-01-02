@@ -241,6 +241,87 @@ def test_archive_search_common_crawl_returns_capture(monkeypatch):
     assert result["results"][0]["archive"]["filename"] == "crawl-data/test.warc.gz"
 
 
+WAYBACK_TIMEOUT = {"archived_snapshots": {}, "error": {"code": "timeout", "message": "client timeout at 5.0 seconds"}}
+WAYBACK_SNAPSHOT = {
+    "archived_snapshots": {
+        "closest": {
+            "status": "200",
+            "available": True,
+            "url": "http://web.archive.org/web/20270102041341/https://example.com/",
+            "timestamp": "20270102041341",
+        }
+    }
+}
+
+
+def _fake_wayback(monkeypatch, payloads):
+    """Serve the payloads in order; return the lists of requests and pauses made."""
+    remaining, requests, pauses = iter(payloads), [], []
+
+    def fake_json_get(url, **kwargs):
+        requests.append(url)
+        return next(remaining), None
+
+    monkeypatch.setattr(archive, "_json_get", fake_json_get)
+    monkeypatch.setattr(archive.time, "sleep", pauses.append)
+    return requests, pauses
+
+
+def test_wayback_retries_once_after_an_archive_side_timeout(monkeypatch):
+    requests, pauses = _fake_wayback(monkeypatch, [WAYBACK_TIMEOUT, WAYBACK_SNAPSHOT])
+
+    result = sources.archive_search("https://example.com", source="wayback")
+
+    assert result["count"] == 1
+    assert result["results"][0]["published"] == "20270102041341"
+    assert len(requests) == 2
+    assert pauses == [archive.WAYBACK_RETRY_DELAY_SECONDS]
+
+
+def test_wayback_reports_an_archive_failure_instead_of_a_missing_snapshot(monkeypatch):
+    requests, _ = _fake_wayback(monkeypatch, [WAYBACK_TIMEOUT, WAYBACK_TIMEOUT])
+
+    result = sources.archive_search("https://example.com", source="wayback")
+
+    assert "no snapshot found" not in result["error"]
+    assert "client timeout at 5.0 seconds" in result["error"]
+    assert len(requests) == 2
+
+
+def test_wayback_does_not_retry_when_there_is_no_snapshot(monkeypatch):
+    requests, pauses = _fake_wayback(monkeypatch, [{"archived_snapshots": {}}])
+
+    result = sources.archive_search("https://example.com", source="wayback")
+
+    assert result["error"] == "no snapshot found"
+    assert (len(requests), pauses) == (1, [])
+
+
+def test_common_crawl_failure_names_the_service_and_bounds_the_wait(monkeypatch):
+    timeouts = []
+
+    def fake_fetch(url, **kwargs):
+        timeouts.append(kwargs["timeout"])
+        return None, "", "HTTP 504"
+
+    monkeypatch.setattr(archive, "_json_get", lambda *a, **k: ([{"cdx-api": "https://index.commoncrawl.org/test"}], None))
+    monkeypatch.setattr(archive, "_fetch_bytes", fake_fetch)
+
+    result = sources.archive_search("https://example.com", source="common_crawl")
+
+    assert result["error"] == "Common Crawl did not answer: HTTP 504"
+    assert timeouts == [archive.COMMON_CRAWL_TIMEOUT_SECONDS]
+
+
+def test_common_crawl_404_means_no_captures(monkeypatch):
+    monkeypatch.setattr(archive, "_json_get", lambda *a, **k: ([{"cdx-api": "https://index.commoncrawl.org/test"}], None))
+    monkeypatch.setattr(archive, "_fetch_bytes", lambda *a, **k: (None, "", "HTTP 404"))
+
+    result = sources.archive_search("https://example.com", source="common_crawl")
+
+    assert result["error"] == "no captures found"
+
+
 def test_warc_body_drops_both_header_blocks_and_stays_fast_on_hostile_records():
     record = b"WARC/1.0\r\nWARC-Type: response\r\n\r\nHTTP/1.1 200 OK\r\nA: b\r\n\r\n<p>one</p>\n\n<p>two</p>"
 

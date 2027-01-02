@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- `web_archive` no longer reports "no snapshot found" when the Wayback Machine itself times out. It tries once more, then says the archive failed.
+- `web_archive` waits less for a stalled Common Crawl index and names the service that did not answer.
+
 ## 0.6.0 (2027-01-02)
 
 ### Added
