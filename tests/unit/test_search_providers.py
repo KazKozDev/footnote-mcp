@@ -993,7 +993,7 @@ def test_time_boxed_results_are_cached_only_briefly(monkeypatch, tmp_path):
 def test_status_explains_an_empty_engine_while_news_still_answers(monkeypatch):
     monkeypatch.setenv("FOOTNOTE_DDG_COOLDOWN_SECONDS", "80")
     common._start_provider_cooldown("ddg", FakeResp(202))
-    row = {"title": "T", "url": "https://a.example/1", "snippet": "", "published": "2026-12-31T08:00:00+00:00"}
+    row = {"title": "T", "url": "https://a.example/1", "snippet": "", "published": datetime.now(timezone.utc).isoformat()}
     monkeypatch.setattr(search, "search_news", lambda *a, **k: [row])
 
     results, status = search.search_with_status("noticias", freshness="day")

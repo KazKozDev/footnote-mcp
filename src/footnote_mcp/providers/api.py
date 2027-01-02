@@ -29,6 +29,7 @@ def _normalize_api(items, engine):
             "snippet": (item.get("snippet") or "").strip(),
             "score": round(1.0 / rank, 3),
             "engines": [engine],
+            **({"published": item["published"]} if item.get("published") else {}),
         })
     return out
 
@@ -73,7 +74,8 @@ def search_tavily(query, num=10, lang="en", freshness=""):
             raise _refused("tavily", resp)
         raise RuntimeError(f"tavily HTTP {resp.status_code}")
     results = resp.json().get("results", []) or []
-    items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", "")} for r in results]
+    items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("content", ""),
+              "published": r.get("published_date")} for r in results]
     return _prepare_source_results(query, _normalize_api(items, "tavily"), "tavily")
 
 
@@ -99,7 +101,8 @@ def search_brave(query, num=10, lang="en", freshness=""):
             raise _refused("brave", resp)
         raise RuntimeError(f"brave HTTP {resp.status_code}")
     results = (resp.json().get("web", {}) or {}).get("results", []) or []
-    items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("description", "")} for r in results]
+    items = [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": r.get("description", ""),
+              "published": r.get("page_age")} for r in results]
     return _prepare_source_results(query, _normalize_api(items, "brave"), "brave")
 
 
@@ -172,6 +175,7 @@ def search_searxng(query, num=10, lang="en"):
             "title": result.get("title", ""),
             "url": result.get("url", ""),
             "snippet": result.get("content", ""),
+            "published": result.get("publishedDate"),
         }
         for result in results[: max(1, min(num, 50))]
     ]

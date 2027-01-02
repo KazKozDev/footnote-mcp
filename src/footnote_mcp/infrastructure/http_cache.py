@@ -90,6 +90,11 @@ def store(url: str, response) -> bool:
     if not body or len(body.encode("utf-8", errors="ignore")) > _max_bytes():
         return False
 
+    from footnote_mcp.infrastructure.browser import detect_block
+
+    if detect_block(200, body)[0]:
+        return False
+
     try:
         path = _entry_path(url)
         path.parent.mkdir(parents=True, exist_ok=True)

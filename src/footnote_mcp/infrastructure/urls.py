@@ -2,7 +2,7 @@
 
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
-_TRACKING_KEYS = {"fbclid", "gclid", "msclkid", "yclid"}
+_TRACKING_KEYS = {"fbclid", "gclid", "msclkid", "yclid", "highlight"}
 
 
 def document_key(url: str) -> str:

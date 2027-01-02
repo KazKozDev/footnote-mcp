@@ -15,6 +15,7 @@ def classify_source(url: str, status_code: int | None = None, content_type: str 
     # put their government under a second-level label (gov.uk, gouv.fr),
     # not a bare .gov.
     official_suffixes = (
+        "docs.python.org",
         "gov",
         "int",
         "mil",
@@ -47,6 +48,9 @@ def classify_source(url: str, status_code: int | None = None, content_type: str 
     if any(host == suffix or host.endswith(f".{suffix}") for suffix in official_suffixes):
         source_type = "official"
         reasons.append("official domain")
+    elif host == "arxiv.org" or host.endswith(".arxiv.org"):
+        source_type = "paper"
+        reasons.append("arXiv preprint repository")
     elif any(marker in host for marker in forum_hosts):
         source_type = "forum"
         reasons.append("forum/community host")

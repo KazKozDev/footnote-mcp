@@ -24,6 +24,31 @@ _WINDOW_DAYS = {"day": 1, "week": 7, "month": 31, "year": 366}
 _FEED_INTERVALS = {"day": "7", "week": "8", "month": "9"}
 
 
+def filter_recent(rows: list[dict], window: str) -> list[dict]:
+    """Provider time filters are hints. Require a publication date on each hit."""
+    if not window:
+        return rows
+    now = datetime.now(timezone.utc)
+    oldest = now - timedelta(days=_WINDOW_DAYS[window])
+    recent = []
+    for row in rows:
+        value = row.get("published")
+        if not isinstance(value, str):
+            continue
+        try:
+            published = datetime.fromisoformat(value.strip())
+        except ValueError:
+            try:
+                published = parsedate_to_datetime(value)
+            except (TypeError, ValueError, OverflowError):
+                continue
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=timezone.utc)
+        if oldest <= published <= now:
+            recent.append(row)
+    return recent
+
+
 def _article_url(link: str) -> str:
     """The publisher's address, which the feed hides inside a tracking link."""
     if not _on_domain(link, "bing.com"):

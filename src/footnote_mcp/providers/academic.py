@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 from html import unescape
 from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup
 
 from footnote_mcp.extraction.files import _fetch_bytes
-from footnote_mcp.providers.shared import _dedupe, _empty, _json_get, _round_robin
+from footnote_mcp.providers.shared import _dedupe, _empty, _json_get, _normalized_terms, _round_robin
 
 
 def _date_parts(message: dict, key: str = "published") -> str | None:
@@ -19,10 +20,24 @@ def _date_parts(message: dict, key: str = "published") -> str | None:
     return "-".join(str(part).zfill(2) if index else str(part) for index, part in enumerate(parts))
 
 
+def _prefer_title(query: str, results: list[dict], num: int) -> list[dict]:
+    title = _normalized_terms(query)[0]
+    ranked = sorted(results, key=lambda row: _normalized_terms(row.get("title", ""))[0] != title)
+    return ranked[:max(1, min(num, 50))]
+
+
 def _arxiv_search(query: str, num: int) -> dict:
+    # Include the title phrase in the same request, retaining broad topic matches.
+    phrase = query.strip().strip('"')
+    expression = f"all:{query}"
+    if len(phrase.split()) > 1 and not re.search(r'["():]|\b(?:AND|OR|ANDNOT)\b', phrase):
+        expression = f'ti:"{phrase}" OR all:"{phrase}"'
+        if '"' not in query:
+            terms = " AND ".join(f"all:{word}" for word in phrase.split())
+            expression += f" OR ({terms})"
     api = (
         "https://export.arxiv.org/api/query?"
-        + urlencode({"search_query": f"all:{query}", "start": 0, "max_results": max(1, min(num, 50))})
+        + urlencode({"search_query": expression, "start": 0, "max_results": max(10, min(num, 50))})
     )
     data, _content_type, error = _fetch_bytes(api, timeout=20)
     if error or not data:
@@ -47,6 +62,7 @@ def _arxiv_search(query: str, num: int) -> dict:
                 "source_type": "paper",
             }
         )
+    results = _prefer_title(query, results, num)
     return {"query": query, "source": "arxiv", "count": len(results), "results": results}
 
 
@@ -80,6 +96,7 @@ def _crossref_search(query: str, num: int) -> dict:
                 "identifiers": {"doi": doi} if doi else {},
             }
         )
+    results = _prefer_title(query, results, num)
     return {"query": query, "source": "crossref", "count": len(results), "results": results}
 
 
@@ -96,7 +113,7 @@ def papers_search(query: str, source: str = "auto", num: int = 10, lang: str = "
 
     per_source = max(3, min(num, 25))
     responses = [_crossref_search(query, per_source), _arxiv_search(query, per_source)]
-    results = _dedupe(_round_robin(responses), num)
+    results = _dedupe(_prefer_title(query, _round_robin(responses), 50), num)
     errors = {response["source"]: response["error"] for response in responses if response.get("error")}
     output = {"query": query, "source": "auto", "sources": ["crossref", "arxiv"], "count": len(results), "results": results}
     if errors:

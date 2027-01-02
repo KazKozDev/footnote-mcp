@@ -26,7 +26,11 @@ def web_read(url: str, lang: str = "en", use_cache: bool = True, offset: int = 0
     """Fetch a single page and extract text content."""
     cached = _read_cache(url) if use_cache else None
     if cached and cached.get("web_read") and cached.get("read_options") == [2, lang]:
-        return _window({**cached["web_read"], "cached": True}, offset)
+        page = cached["web_read"]
+        # Older versions cached failed challenges. Keep successful fallback reads.
+        tiers = page.get("scrape_tiers") or []
+        if not tiers or tiers[-1].get("reason") == "ok":
+            return _window({**page, "cached": True}, offset)
 
     # Escalation ladder: http → proxy → browser → external (see infrastructure/browser.py).
     # fetch_page stays the injected tier-1 fetcher so callers/tests can stub it.
@@ -34,8 +38,8 @@ def web_read(url: str, lang: str = "en", use_cache: bool = True, offset: int = 0
     html = res.get("html")
     pub_date = res.get("pub_date")
     document = res.get("file")
-    if not document and not html:
-        error = res.get("error") or "Empty response body"
+    if res.get("blocked") or (not document and not html):
+        error = res.get("error") or ("Blocked page" if html else "Empty response body")
         # A failed fetch is transient (TLS, rate limit, blocked tier); caching it
         # forever would make one bad attempt poison every later read of this URL.
         return {

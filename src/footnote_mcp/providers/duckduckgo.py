@@ -79,7 +79,7 @@ def search_ddg(query, num=None, lang="en", debug=False, df=""):
     seen = set()
     rate_limited = None
 
-    def _add(title, link, snippet=""):
+    def _add(title, link, snippet="", published=""):
         link = _ddg_extract_real_url(link)
         if not title or not link.startswith("http"):
             return
@@ -89,7 +89,10 @@ def search_ddg(query, num=None, lang="en", debug=False, df=""):
         if norm in seen:
             return
         seen.add(norm)
-        results.append({"title": title, "url": link, "snippet": snippet})
+        row = {"title": title, "url": link, "snippet": snippet}
+        if published:
+            row["published"] = published
+        results.append(row)
 
     for tag, template in _DDG_ENDPOINTS:
         if results:
@@ -123,7 +126,9 @@ def search_ddg(query, num=None, lang="en", debug=False, df=""):
                 if not a:
                     continue
                 sn = div.select_one("a.result__snippet, div.result__snippet")
-                _add(_element_text(a), a.get("href", ""), _element_text(sn) if sn else "")
+                date = div.select_one("time[datetime], .result__extras__url > span")
+                published = str(date.get("datetime") or _element_text(date)) if date else ""
+                _add(_element_text(a), a.get("href", ""), _element_text(sn) if sn else "", published)
                 if len(results) >= num:
                     break
 

@@ -489,6 +489,9 @@ def fetch(url, lang="en", http_fn=None, allow_browser=None, allow_proxy=None, al
     # all tiers exhausted: degrade gracefully to the best partial html we got
     _BREAKER.record_failure(domain)
     _NEG_CACHE.put(url, first_error or (tiers[-1][2] if tiers else "blocked"))
+    if any(reason == "challenge_or_captcha" for _, _, reason in tiers):
+        return _result(url, final_url, None, None, tiers[-1][0], tiers, blocked=True,
+                       error="Blocked: challenge_or_captcha")
     if best_html:
         return _result(url, best_final, best_html, best_pub, tiers[0][0], tiers, blocked=True,
                        error=None)

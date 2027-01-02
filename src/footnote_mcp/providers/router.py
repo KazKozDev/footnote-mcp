@@ -27,7 +27,7 @@ from footnote_mcp.providers.discovery import search_marginalia, search_wiby
 from footnote_mcp.providers.duckduckgo import search_ddg
 from footnote_mcp.providers.exa import exa_enabled, search_exa
 from footnote_mcp.providers.merge import _merge_engine_results, _normalize_url
-from footnote_mcp.providers.news import search_news
+from footnote_mcp.providers.news import filter_recent, search_news
 from footnote_mcp.providers.parallel import parallel_enabled, search_parallel
 from footnote_mcp.providers.wikipedia import encyclopedia_search
 
@@ -224,6 +224,11 @@ def _run_free_providers(
 
     window = _freshness_window(freshness)
     answers = _ask(_free_jobs(query, num, lang, debug, with_marginalia, window))
+    if window:
+        for name, (rows, _) in answers.items():
+            if rows:
+                recent = filter_recent(rows, window)
+                answers[name] = (recent, f"{len(recent)} results" if recent else "no verified dates in range")
     found = _strong_match_count(query, {name: results for name, (results, _) in answers.items()})
     if not window and found < _min_free_results():
         answers = {**answers, **_ask(_fallback_jobs(query, core.NUM_PER_ENGINE, lang, debug))}
@@ -239,7 +244,7 @@ def _call_metered(query, num, lang, name, freshness=""):
         fn = _direct_providers()[name]
         window = _freshness_window(freshness)
         results = fn(query, num=num, lang=lang, freshness=window) if window else fn(query, num=num, lang=lang)
-        prepared = _prepare_source_results(query, results, name)
+        prepared = _prepare_source_results(query, filter_recent(results, window), name)
         log.info("[SEARCH] metered provider=%s -> %s results", name, len(prepared))
         return prepared
     except Exception as exc:
@@ -285,6 +290,7 @@ def search_with_status(
         dated = {"freshness": window} if window else {}
         try:
             results = _direct_providers()[name](query, num=num, lang=lang, **dated)
+            results = filter_recent(results, window)
             if results:
                 log.info("[SEARCH] provider=%s -> %s results", name, len(results))
                 return _rank_results(query, {name: results}, num), _explicit_status(name, results)
