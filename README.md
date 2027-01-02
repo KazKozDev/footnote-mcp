@@ -8,11 +8,11 @@ Claude Code, Cursor, Codex and other MCP clients can use Footnote to search mult
 
 ## Quick start
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.11 or newer. Choose your client below.
+**No need to clone this repository.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and choose your client below. On first launch, `uvx` downloads Footnote and its dependencies from PyPI and caches them for later use. Footnote requires Python 3.11 or newer.
 
 ### Claude Code
 
-Run this in your project directory.
+Run this in the project where you want to use Footnote.
 
 ```bash
 claude mcp add footnote -- uvx footnote-mcp
