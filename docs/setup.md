@@ -42,6 +42,15 @@ Set the client command to the full path of the installed `footnote-mcp` executab
 and omit `args`. If you installed an editable checkout, the command may run local code
 with older package metadata. Reinstall the checkout after a version change.
 
+## Try a research question
+
+Restart the client and ask it to use Footnote to find *Attention Is All You Need*
+on arXiv, read the PDF and quote the authors on the number of attention heads.
+You should get the number eight and a link to the original paper.
+
+Three prompts are available in clients that support them. Use `check_article` for a URL,
+`check_text` for pasted text or `research` for a question.
+
 ## Development
 
 The project combines BM25 ranking with optional embeddings for retrieval. The default claim check
@@ -55,6 +64,31 @@ Set variables in the client's server `env` object or the environment that starts
 See the [environment template](../.env.example). Restart the server after a change.
 [Hosting over HTTP](hosting.md) requires authentication and supports per-user rate limits.
 For older configurations, see [tool migration](tools.md#migration).
+
+| Variable | Default | Effect |
+|---|---|---|
+| `FOOTNOTE_EXA_SEARCH` | `1` | Set to `0` to stop sending queries to Exa |
+| `FOOTNOTE_PARALLEL_SEARCH` | `1` | Set to `0` to disable Parallel |
+| `FOOTNOTE_BROWSER_FALLBACK` | `1` | Try Chromium when HTTP cannot read a page |
+| `FOOTNOTE_BLOCK_PRIVATE_NETWORK` | `0` locally, `1` hosted | Block requests to private and loopback addresses |
+| `FOOTNOTE_CACHE_MAX_AGE_DAYS` | `30` | Remove older cache entries on startup and daily. Set to `0` to keep them |
+
+## Search and privacy
+
+By default, Footnote queries DuckDuckGo, Exa, Parallel and Wiby. If few results match,
+it can also try Brave, news, Wikipedia and papers. Searches with a time limit require
+a publication date in range. The Brave and Tavily APIs need keys and can incur charges
+if configured. See [search backends](search-backends.md) for provider selection and limits.
+
+- Search providers receive your queries. Exa may store them and use them to improve its products.
+- Sites see your IP address when you fetch pages directly. Footnote sends no telemetry of its own.
+- Claims and excerpts stay on your machine unless you select a remote judge.
+- The server caches pages and search results under `~/.footnote-mcp/` by default.
+- Page tools accept HTTP and HTTPS URLs. A local server can reach private sites unless you block them.
+
+For a second opinion on a claim, see [model options](tools.md#check-evidence).
+The local check can accept “Inflation is rising” against “inflation is no longer rising.”
+Read the passage before citing it.
 
 ## Claim verification demo
 
