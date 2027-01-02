@@ -1,43 +1,32 @@
 # Footnote MCP
 
-Footnote finds web sources for Claude and Cursor and checks claims against quoted passages.
+**Free web search and deep research for AI agents. No API key required.**
 
-A draft says construction of the Eiffel Tower began in 1884. The source says 1887.
-Here’s what `verify_claim` returns (selected fields).
-
-```json
-{
-  "status": "unsupported",
-  "reason": "numbers missing from source: ['1884']",
-  "needs_review": true
-}
-```
-
-On the [18-case benchmark](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md), the default check got all 15 numeric and factual cases right. It missed both negations and one paraphrase.
+Claude, Cursor and other MCP clients can use Footnote to search multiple engines, read web pages and PDFs, and compare sources. Footnote returns relevant passages with links to the originals.
 
 <!-- mcp-name: io.github.KazKozDev/footnote-mcp -->
 
 ## Quick start
 
-Use Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). Add this web research MCP server to your client's configuration. The first check runs locally without an API key or a model download.
+With Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, add Footnote to your MCP client.
 
 ```json
 {"mcpServers": {"footnote": {"command": "uvx", "args": ["footnote-mcp"]}}}
 ```
 
-Restart the client and ask it to check the claim.
+Restart the client and try a research question.
 
-> Use footnote to check the claim "The Eiffel Tower was built from 1884 to 1889" against this excerpt: "It is named after the engineer Gustave Eiffel, whose company designed and built the tower from 1887 to 1889."
+> Use Footnote to find the original “Attention Is All You Need” paper on arXiv. Read the abstract, explain what the Transformer replaces and quote the sentence that supports your answer. Link to the paper.
 
-You should see `unsupported` with 1884 listed as missing from the source. If the check asks for review, compare the dates in the excerpt.
+You should get a short explanation, a passage from the abstract and a link to the original paper.
 
 See [setup and demo](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/setup.md) for Claude Code, one-click Cursor installation, pip and Chromium for JavaScript pages.
 
 ## How it works
 
-Find a page → read the original text → quote a passage → check the claim against it.
+Footnote combines results from multiple search engines and removes duplicate links. For a broader question, `web_deep_search` reads several sources and returns passages for your agent to compare.
 
-The default check compares words and numbers locally. It works offline with a supplied excerpt, but it can miss changes in meaning. For a second opinion, choose a [model backend](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#check-evidence).
+Before citing a claim, your agent can use `verify_claim` to check it against an excerpt. The default check runs locally without a model download. See [model options](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#check-evidence) for a second opinion.
 
 ## Tools for web search and fact-checking
 
@@ -97,6 +86,8 @@ By default, Footnote asks DuckDuckGo, Exa, Parallel and Wiby. If few results mat
 </details>
 
 ## Limitations
+
+On the [18-case benchmark](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md), the default claim check got all 15 numeric and factual cases right. It missed both negations and one paraphrase.
 
 - **Negation can reverse the answer.** The default check accepts “Inflation is rising” against “inflation is no longer rising”. Read the passage even when the tool reports support.
 - **Sources can be wrong.** A supported verdict describes agreement with an excerpt. Check independent sources before relying on it.
