@@ -21,7 +21,7 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
   **github_search** each search one kind of source; see the table below. When Wikipedia, the paper
   indexes or GitHub have little on the query, web results are added, and `provider_status` shows it.
   If that is still not enough, `next_step` suggests what to try.
-- **web_deep_search** requires `query`. Use `sources` to choose among `web`, `papers`,
+- **web_deep_search** requires `query`. Use `sources` to choose among `web`, `news`, `papers`,
   `encyclopedia`, `github` and `archive`, or omit it for automatic routing.
   Pass up to six `queries`, one for each part of the question, to control what is searched.
   `passages` holds the best source text for each query, not verified yet: read it, check the
@@ -71,7 +71,8 @@ tables), `max_links` (50 HTML links), `lang` for PDF OCR and `use_cache` for cac
   `local_nli` and `openai`. `FOOTNOTE_ENTAILMENT_MODEL` picks the model for `ollama`
   (`qwen2.5:7b` by default) and `openai`; the latter calls the OpenAI-compatible server at
   `FOOTNOTE_OPENAI_BASE_URL` with an optional `FOOTNOTE_OPENAI_API_KEY`.
-  `local_nli` needs `pip install 'footnote-mcp[nli]'` and a model set in `FOOTNOTE_NLI_MODEL`.
+  `local_nli` needs `pip install 'footnote-mcp[nli]'`. It uses
+  `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` unless `FOOTNOTE_NLI_MODEL` names another model.
 - **corroborate_claim** takes a `claim` and an array of `excerpts` with `source_url`
   and `text`. It reports each verdict and counts distinct supporting hosts.
 - **locate_claim_span** takes `claim` and `source_text`. It returns ranked passages

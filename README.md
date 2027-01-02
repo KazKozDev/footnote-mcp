@@ -51,7 +51,11 @@ Use Footnote to check whether the Eiffel Tower was built from 1884 to 1889. Link
 
 You should see the correct dates, 1887 to 1889, and a link to the page they came from.
 
-Some pages need JavaScript. To read them, install Chromium once with `uvx --from footnote-mcp playwright install chromium`.
+Some pages need JavaScript. To read them, install Chromium once:
+
+```bash
+uvx --from footnote-mcp playwright install chromium
+```
 
 ## How it works
 

@@ -55,8 +55,7 @@ Three prompts are available in clients that support them. Use `check_article` fo
 
 The project combines BM25 ranking with optional embeddings for retrieval. The default claim check
 uses a local heuristic. See the [benchmark](../benchmarks/REPORT.md) for comparisons with model judges.
-To contribute, start with a [good first issue](https://github.com/KazKozDev/footnote-mcp/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-or browse [help wanted](https://github.com/KazKozDev/footnote-mcp/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+To contribute, see [Contributing](../CONTRIBUTING.md).
 
 ## Configuration
 
@@ -92,20 +91,11 @@ Read the passage before citing it.
 
 ## Claim verification demo
 
-To try Footnote offline after installation, ask the client to call `verify_claim` with the supplied excerpt.
+The [README](../README.md) shows the result of this check. To repeat it offline after installation, ask the client
+to call `verify_claim` with this claim and excerpt.
 
-> Use footnote to check the claim "The Eiffel Tower was built from 1884 to 1889" against this excerpt: "It is named after the engineer Gustave Eiffel, whose company designed and built the tower from 1887 to 1889."
-
-The default check returns these fields, among others.
-
-```json
-{
-  "status": "unsupported",
-  "reason": "numbers missing from source: ['1884']",
-  "needs_review": true
-}
-```
+> Claim: "The Eiffel Tower was built from 1884 to 1889"
+>
+> Excerpt: "It is named after the engineer Gustave Eiffel, whose company designed and built the tower from 1887 to 1889."
 
 <img src="../assets/promo.gif" alt="An AI claims the Eiffel Tower was built from 1884 to 1889; Footnote reads the Wikipedia page, finds 1887 and marks the claim unsupported" width="820">
-
-Footnote flags 1884 because the excerpt says construction began in 1887.

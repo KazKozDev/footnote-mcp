@@ -190,7 +190,7 @@ def web_deep_search(
             description="Optional Ollama model that rewords the searches and extracts facts on the server. Leave it out to do this yourself from the passages."
         ),
     ] = None,
-    max_iterations: Annotated[int, Field(ge=1, description="Maximum number of research rounds. More than one needs an Ollama model.")] = 4,
+    max_iterations: Annotated[int, Field(ge=1, description="Maximum number of research rounds. Later rounds run only while the answer is thin.")] = 4,
     max_fetch: Annotated[Positive | None, Field(description="Maximum number of pages to fetch.")] = None,
     entailment_backend: JudgeBackend = "heuristic",
 ) -> ResearchResult:

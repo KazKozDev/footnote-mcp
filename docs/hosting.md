@@ -32,6 +32,20 @@ through redirects and in the browser tier. When `FOOTNOTE_PROXIES` is set, the p
 hosts itself, so the address of the final connection cannot be checked: use a proxy that has no
 access to your internal network. `FOOTNOTE_BLOCK_PRIVATE_NETWORK=0` turns the protection off.
 
+## Docker and Render
+
+The [Dockerfile](../Dockerfile) includes Chromium and Tesseract for OCR. Its default command starts the stdio server,
+so pass the HTTP command yourself. Run this from a checkout, with the two variables above exported:
+
+```bash
+docker build -t footnote-mcp .
+docker run --rm -p 127.0.0.1:8000:8000 -e FOOTNOTE_MCP_API_KEY -e FOOTNOTE_MCP_PUBLIC_URL \
+  footnote-mcp python -m uvicorn footnote_mcp.transport.http:app --host 0.0.0.0 --port 8000
+```
+
+[render.yaml](../render.yaml) is a blueprint for Render. It generates the owner key and asks for
+`FOOTNOTE_MCP_PUBLIC_URL`, which is the public address of the service.
+
 ## Giving access to other people
 
 Never distribute the owner key. Create a separate random key for each person:

@@ -6,6 +6,7 @@
 
 - `web_archive` no longer reports "no snapshot found" when the Wayback Machine itself times out. It tries once more, then says the archive failed.
 - `web_archive` waits less for a stalled Common Crawl index and names the service that did not answer.
+- The `web_deep_search` description no longer says that several rounds need an Ollama model.
 
 ## 0.6.0 (2027-01-02)
 

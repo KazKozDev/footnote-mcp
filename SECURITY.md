@@ -6,7 +6,7 @@ Report privately through GitHub, not in a public issue:
 **[Report a vulnerability](https://github.com/KazKozDev/footnote-mcp/security/advisories/new)**.
 
 Please include what an attacker gains, the steps to reproduce it, and the version
-(`pip show footnote-mcp`) plus how the server is run — stdio through an MCP client or
+(`uvx footnote-mcp --version`, or `footnote-mcp --version` if you installed it with pip) plus how the server is run — stdio through an MCP client or
 the hosted HTTP endpoint. Expect a first reply within a week. Please give a fix a reasonable
 window before disclosing publicly.
 
