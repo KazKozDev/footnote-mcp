@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from footnote_mcp.tools import read, research
 from footnote_mcp.tools import search as tools_search
 
@@ -139,6 +141,41 @@ def test_web_read_bypasses_cache_when_requested(monkeypatch):
     assert result["cached"] is False
     assert result["text"] == "fresh"
     assert calls["count"] == 1
+
+
+def test_web_read_returns_the_text_of_a_pdf_and_ignores_cached_bytes(monkeypatch):
+    url = "https://example.com/files/Annual%20Report"
+    raw = "%PDF-1.7\n1 0 obj\nstream"
+    pages = [{"page": 1, "text": "The company signed four\nagreements. It was\nSeptember."}]
+    monkeypatch.setattr(read, "_read_cache", lambda url: {"web_read": {"url": url, "text": raw}})
+    monkeypatch.setattr(read, "_write_cache", lambda url, payload: None)
+    monkeypatch.setattr(read, "fetch_page", lambda url, lang="en": (url, raw, None, None))
+    monkeypatch.setattr(read, "web_parse_file", lambda url, **kwargs: {"pages": pages})
+
+    result = read.web_read(url)
+
+    assert result["text"] == "The company signed four agreements.\nIt was September."
+    assert result["title"] == "Annual Report"
+    assert result["cached"] is False
+
+
+def test_web_read_reports_a_file_without_text(monkeypatch):
+    monkeypatch.setattr(read, "_read_cache", lambda url: None)
+    monkeypatch.setattr(read, "_write_cache", lambda url, payload: pytest.fail("nothing to cache"))
+    monkeypatch.setattr(read, "fetch_page", lambda url, lang="en": (url, "%PDF-1.7 x", None, None))
+    monkeypatch.setattr(read, "web_parse_file", lambda url, **kwargs: {"pages": []})
+
+    assert read.web_read("https://example.com/scan")["error"] == "The file has no readable text"
+
+
+def test_html_page_behind_a_pdf_address_is_read_as_a_page(monkeypatch):
+    html = "<div><title>Viewer</title>Hello</div>"
+    monkeypatch.setattr(read, "_read_cache", lambda url: None)
+    monkeypatch.setattr(read, "_write_cache", lambda url, payload: None)
+    monkeypatch.setattr(read, "fetch_page", lambda url, lang="en": (url, html, None, None))
+    monkeypatch.setattr(read, "extract_content", lambda html, url=None: "Hello")
+
+    assert read.web_read("https://example.com/report.pdf")["title"] == "Viewer"
 
 
 def test_web_read_does_not_cache_error_and_empty(monkeypatch):

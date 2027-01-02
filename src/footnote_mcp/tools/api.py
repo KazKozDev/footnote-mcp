@@ -147,9 +147,12 @@ def web_search(
     return to_result(SearchResult, data)
 
 
-def web_read(url: Url, lang: Lang = "en", use_cache: UseCache = True) -> Page:
-    """Read page text, source classification and fetch metadata with automatic browser fallback."""
-    return to_result(Page, read.web_read(url, lang, use_cache))
+def web_read(
+    url: Url, lang: Lang = "en", use_cache: UseCache = True,
+    offset: Annotated[int, Field(ge=0, description="Character offset from the start of the text.")] = 0,
+) -> Page:
+    """Read a page or PDF. If next_offset is returned, pass it as offset to continue."""
+    return to_result(Page, read.web_read(url, lang, use_cache, offset))
 
 
 def web_crawl(

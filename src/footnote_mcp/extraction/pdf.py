@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import time
 
+from footnote_mcp.extraction.tables import _unique_columns
+
 
 def _remaining_timeout(timeout: float, deadline: float | None) -> float:
     if deadline is None:
@@ -47,15 +49,18 @@ def _parse_pdf_bytes(data: bytes, max_rows: int, lang: str = "en", deadline: flo
         tables = []
         pages = []
         with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for page_index, page in enumerate(pdf.pages[:10], 1):
+            for page_index, page in enumerate(pdf.pages, 1):
                 _remaining_timeout(30.0, deadline)
                 text = page.extract_text(x_tolerance_ratio=_WORD_GAP_RATIO) or ""
-                pages.append({"page": page_index, "text": text[:4000]})
+                item = {"page": page_index, "text": text}
+                if not text.strip() and page.images:
+                    item.update(_ocr_page(page, lang, deadline))
+                pages.append(item)
                 for raw_table in page.extract_tables({"text_x_tolerance_ratio": _WORD_GAP_RATIO}) or []:
                     if not raw_table:
                         continue
                     header = raw_table[0] or []
-                    columns = [str(value).strip() if value not in (None, "") else f"column_{idx + 1}" for idx, value in enumerate(header)]
+                    columns = _unique_columns([str(value).strip() if value is not None else "" for value in header])
                     rows = []
                     for raw_row in raw_table[1 : max_rows + 1]:
                         row_values = raw_row or []
@@ -70,10 +75,7 @@ def _parse_pdf_bytes(data: bytes, max_rows: int, lang: str = "en", deadline: flo
                             "truncated": len(raw_table) > max_rows + 1,
                         }
                     )
-        if not any(page.get("text") for page in pages):
-            ocr = _ocr_pdf_bytes(data, max_pages=8, lang=lang, deadline=deadline)
-            if ocr.get("pages"):
-                pages = ocr["pages"]
+                page.close()
         return {"pages": pages, "page_count": len(pages), "tables": tables}
     except ImportError:
         pass
@@ -86,22 +88,15 @@ def _parse_pdf_bytes(data: bytes, max_rows: int, lang: str = "en", deadline: flo
     reader = PdfReader(io.BytesIO(data))
     pages = []
     rows = []
-    for idx, page in enumerate(reader.pages[:10], 1):
+    for idx, page in enumerate(reader.pages, 1):
         _remaining_timeout(30.0, deadline)
         text = page.extract_text() or ""
-        pages.append({"page": idx, "text": text[:4000]})
-        for line_number, line in enumerate(text.splitlines()[:max_rows], 1):
+        pages.append({"page": idx, "text": text})
+        if len(rows) >= max_rows:
+            continue
+        for line_number, line in enumerate(text.splitlines()[:max_rows - len(rows)], 1):
             if line.strip():
                 rows.append({"page": idx, "line_number": line_number, "text": line.strip()})
-    if not any(page.get("text") for page in pages):
-        ocr = _ocr_pdf_bytes(data, max_pages=8, lang=lang, deadline=deadline)
-        if ocr.get("pages"):
-            pages = ocr["pages"]
-            rows = []
-            for page in pages:
-                for line_number, line in enumerate(page.get("text", "").splitlines()[:max_rows], 1):
-                    if line.strip():
-                        rows.append({"page": page["page"], "line_number": line_number, "text": line.strip()})
     return {
         "pages": pages,
         "page_count": len(reader.pages),
@@ -117,23 +112,16 @@ def _parse_pdf_bytes(data: bytes, max_rows: int, lang: str = "en", deadline: flo
     }
 
 
-def _ocr_pdf_bytes(data: bytes, max_pages: int = 8, lang: str = "en", deadline: float | None = None) -> dict:
+def _ocr_page(page, lang: str, deadline: float | None) -> dict:
+    """Recognize scans independently so a bad page cannot erase earlier text."""
     try:
-        import pdfplumber
         import pytesseract
-    except ImportError:
-        return {"ocr_available": False, "pages": [], "reason": "pdfplumber or pytesseract is not installed"}
 
-    pages = []
-    try:
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for page_index, page in enumerate(pdf.pages[:max_pages], 1):
-                timeout = _remaining_timeout(20.0, deadline)
-                image = page.to_image(resolution=200).original
-                text = pytesseract.image_to_string(
-                    image, lang=_tesseract_lang(lang), timeout=max(1, int(timeout)),
-                ) or ""
-                pages.append({"page": page_index, "text": text[:4000], "extraction": "ocr"})
-        return {"ocr_available": True, "pages": pages}
+        with page.to_image(resolution=200).original as image:
+            timeout = _remaining_timeout(20.0, deadline)
+            text = pytesseract.image_to_string(image, lang=_tesseract_lang(lang), timeout=max(1, int(timeout)))
+        return {"text": text or "", "extraction": "ocr"}
+    except TimeoutError:
+        raise
     except Exception as exc:
-        return {"ocr_available": False, "pages": [], "reason": str(exc)}
+        return {"ocr_error": str(exc)}

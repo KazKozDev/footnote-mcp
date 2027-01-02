@@ -16,6 +16,24 @@ _MAX_SPAN = 1000
 _MAX_TABLE_CELLS = 250_000
 
 
+def _unique_columns(header):
+    """Keep actual names like sales_2 available when numbering repeated headers."""
+    names = [str(value) if value not in (None, "") else "" for value in header]
+    reserved = set(names)
+    used = set()
+    counts = {}
+    columns = []
+    for index, original in enumerate(names, 1):
+        base = original or f"column_{index}"
+        name = base
+        while name in used or (name != original and name in reserved):
+            counts[base] = counts.get(base, 1) + 1
+            name = f"{base}_{counts[base]}"
+        used.add(name)
+        columns.append(name)
+    return columns
+
+
 def _span(cell, attr):
     raw = str(cell.get(attr, "1")).strip()
     if len(raw) > 4 or not raw.isdecimal():
@@ -71,17 +89,7 @@ def _table_to_rows(table) -> dict:
     first = rows[0]
     header_like = table.find("th") is not None or len(set(first)) == len(first)
     if header_like:
-        columns = []
-        used = set()
-        counts = {}
-        for idx in range(max_cols):
-            base = (first[idx] if idx < len(first) else "") or f"column_{idx + 1}"
-            name = base
-            while name in used:
-                counts[base] = counts.get(base, 1) + 1
-                name = f"{base}_{counts[base]}"
-            used.add(name)
-            columns.append(name)
+        columns = _unique_columns(first + [""] * (max_cols - len(first)))
         data_rows = rows[1:]
     else:
         columns = [f"column_{idx + 1}" for idx in range(max_cols)]
@@ -213,6 +221,7 @@ def _parse_csv_bytes(data: bytes, max_rows: int, content_type: str = "") -> dict
     except Exception:
         dialect = csv.excel
     reader = csv.DictReader(io.StringIO(text), dialect=dialect)
+    reader.fieldnames = _unique_columns(reader.fieldnames or [])
     rows = []
     for row in reader:
         rows.append(dict(row))
@@ -237,7 +246,7 @@ def _parse_xlsx_bytes(data: bytes, max_rows: int) -> dict:
             header = next(rows_iter)
         except StopIteration:
             continue
-        columns = [str(value) if value is not None else f"column_{idx + 1}" for idx, value in enumerate(header)]
+        columns = _unique_columns(header)
         rows = []
         for values in rows_iter:
             rows.append({columns[idx]: values[idx] if idx < len(values) else None for idx in range(len(columns))})
@@ -262,7 +271,7 @@ def _parse_xls_bytes(data: bytes, max_rows: int) -> dict:
         if sheet.nrows == 0:
             continue
         header = sheet.row_values(0)
-        columns = [str(value) if value not in (None, "") else f"column_{idx + 1}" for idx, value in enumerate(header)]
+        columns = _unique_columns(header)
         rows = []
         for row_idx in range(1, min(sheet.nrows, max_rows + 1)):
             values = sheet.row_values(row_idx)

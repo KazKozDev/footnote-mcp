@@ -304,7 +304,8 @@ def _search_cache_ttl() -> float:
 
 
 def _search_cache_key(engine, query, lang, num, extra="") -> str:
-    raw = "|".join(str(part) for part in (engine, query, lang, num, extra))
+    # Old entries may have already discarded distinct document IDs.
+    raw = "|".join(str(part) for part in ("v3", engine, query, lang, num, extra))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 

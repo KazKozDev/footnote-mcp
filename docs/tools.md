@@ -49,8 +49,8 @@ when using verification tools. `FOOTNOTE_TOOLS` is evaluated at server creation.
 
 **web_read** takes a `url` and returns extracted text, title, publication date when
 available, source classification and fetch diagnostics. Chromium fallback is automatic
-when installed and enabled. Use `use_cache=false` to request fresh content. The text is cut
-at 12,000 characters; `text_length` gives the full size.
+when installed and enabled. Use `use_cache=false` to request fresh content. Each response contains
+up to 12,000 characters. Pass `next_offset` as `offset` to continue. `text_length` gives the full size.
 
 **web_extract** takes a `url`. By default it detects the response format using headers,
 content and the URL. To override detection set `format` to `html`, `csv`, `tsv`, `xls`,

@@ -30,6 +30,7 @@ from bs4 import BeautifulSoup
 from curl_cffi import requests as http
 
 from footnote_mcp import config as core
+from footnote_mcp.extraction.formats import BinaryDocument, binary_document
 from footnote_mcp.infrastructure.fetch import _get, fetch_page
 from footnote_mcp.infrastructure.rate_limit import (
     BLOCK_STATUSES,
@@ -102,6 +103,8 @@ def detect_block(status, html, error=None):
         return True, str(error)
     if status in BLOCK_STATUSES:
         return True, f"http_{status}"
+    if isinstance(html, BinaryDocument):
+        return False, ""
     html_l = (html or "").lower()
     if not html_l.strip():
         return True, "empty"
@@ -364,6 +367,10 @@ def _http_fetch_proxy(url, lang, proxy):
         proxies = {"http": proxy, "https": proxy} if proxy else None
         resp = _get(url, lang=lang, timeout=core.FETCH_TIMEOUT, max_retries=1, proxies=proxies)
         if resp.status_code == 200:
+            final_url = str(getattr(resp, "url", None) or url)
+            document = binary_document(final_url, resp)
+            if document:
+                return final_url, document, None, None
             return url, resp.text, _pub_date(resp.text), None
         return url, None, None, f"HTTP {resp.status_code}"
     except Exception as exc:
@@ -374,7 +381,7 @@ def _result(url, final_url, html, pub_date, tier, tiers, blocked, error=None):
     return {
         "url": url,
         "final_url": final_url or url,
-        "html": html,
+        **({"file": html, "html": None} if isinstance(html, BinaryDocument) else {"html": html}),
         "pub_date": pub_date,
         "tier": tier,
         "tiers_tried": [{"tier": t, "status": s, "reason": r} for t, s, r in tiers],

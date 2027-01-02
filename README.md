@@ -55,7 +55,7 @@ If the client cannot find `uvx`, use the full path printed by `which uvx` (`wher
 | `encyclopedia_search` | Looks up people, places and concepts in Wikipedia and Wikidata |
 | `papers_search` | Finds scientific papers in Crossref and arXiv |
 | `github_search` | Finds repositories, issues, code and commits |
-| `web_read` | Returns the text of a page, using Chromium when plain HTTP is not enough |
+| `web_read` | Reads a page or PDF in 12,000-character blocks. Pass `next_offset` as `offset` to continue |
 | `web_extract` | Returns tables, download links and file contents (CSV, Excel, PDF, JSON) as structured data |
 | `web_crawl` | Follows the links of a site and reads up to 50 pages |
 | `web_archive` | Finds old versions of a page in the Wayback Machine and Common Crawl |
@@ -97,7 +97,7 @@ They are search services that Footnote uses as [backends](https://github.com/Kaz
 <details>
 <summary><b>Can it scrape pages and extract content?</b></summary>
 
-Yes. `web_read` returns the text of a page, and `web_extract` returns tables and files as structured data. Pages that need JavaScript open in headless Chromium.
+Yes. `web_read` returns page text (with Chromium fallback), and `web_extract` returns tables and files as structured data. Pages that need JavaScript open in headless Chromium.
 
 </details>
 

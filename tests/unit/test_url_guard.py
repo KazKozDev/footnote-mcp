@@ -4,6 +4,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from curl_cffi.requests.exceptions import RequestException
 
 from footnote_mcp.infrastructure import browser, fetch, url_guard
 from footnote_mcp.tools.read import web_read
@@ -13,11 +14,14 @@ from footnote_mcp.tools.read import web_read
 def redirecting_server():
     """``/redirect`` leads to ``/secret`` on the same loopback server."""
 
+    paths = []
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
 
         def do_GET(self):
+            paths.append(self.path)
             redirect = self.path == "/redirect"
             body = b"" if redirect else b"<html><body>internal secret</body></html>"
             self.send_response(302 if redirect else 200)
@@ -30,7 +34,7 @@ def redirecting_server():
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{server.server_address[1]}"
+    yield f"http://127.0.0.1:{server.server_address[1]}/redirect", paths
     server.shutdown()
     server.server_close()
 
@@ -60,15 +64,29 @@ def test_private_hosts_are_refused_only_when_hosted(host, monkeypatch):
 
 def test_redirects_into_the_private_network_are_refused(redirecting_server, monkeypatch):
     """The first URL is let through, as if it were public, so only the redirect is judged."""
-    url = f"{redirecting_server}/redirect"
+    url, paths = redirecting_server
     assert "internal secret" in fetch._get(url, max_retries=0).text
+    assert paths == ["/redirect", "/secret"]
+    paths.clear()
 
     monkeypatch.setenv(url_guard.BLOCK_PRIVATE_ENV, "1")
     monkeypatch.setattr(fetch, "check_url", lambda url: None)
-    monkeypatch.setattr(browser, "check_url", lambda url: None)
 
-    with pytest.raises(Exception, match="internal IP"):
+    # Curl versions report different errors. Verify which requests reached the server.
+    with pytest.raises(RequestException):
         fetch._get(url, max_retries=0)
-    html, _, error = browser.BrowserRenderer().render(url)
+    assert paths == ["/redirect"]
+
+
+def test_browser_rejects_private_redirect_response(redirecting_server, monkeypatch):
+    url, paths = redirecting_server
+    monkeypatch.setenv(url_guard.BLOCK_PRIVATE_ENV, "1")
+    monkeypatch.setattr(browser, "check_url", lambda url: None)
+    renderer = browser.BrowserRenderer()
+    try:
+        html, _, error = renderer.render(url)
+    finally:
+        renderer._queue.put(None)
+    assert "/redirect" in paths
     assert html is None
     assert "non-public address" in error

@@ -949,3 +949,43 @@ def test_research_without_a_model_stops_once_the_passages_are_there(monkeypatch)
     })
     assert asked == [None]
     assert result["state"]["stop_reason"] == "passages_found"
+
+
+def test_long_pdf_body_outranks_matching_title_and_preserves_page_order():
+    pages = [{"page": n, "text": "Other items"} for n in range(1, 151)]
+    pages[-1]["text"] = "Annual revenue reached 42 million"
+    chunks, _ = documents._parsed_file_chunks({"pages": pages}, "https://example.org/a.pdf")
+    ranked = documents._rank_chunks_for_requirements(
+        [models.ResearchRequirement(id="r", text="Annual revenue")],
+        [{"url": "https://example.org/a.pdf", "success": True, "title": "Annual revenue",
+          "structured_chunks": chunks, "requirements": ["r"]}], lang="en", top_k=4,
+    )
+    assert [c["provenance"]["page"] for c in ranked["r"]] == [150, 1, 2, 3]
+
+
+def test_shared_download_covers_all_referring_requirements(monkeypatch):
+    import time
+
+    calls = []
+    url = "https://example.org/report.pdf"
+
+    def parse(address, **kwargs):
+        calls.append(address)
+        return {"pages": [{"page": 1, "text": "Revenue and profit"}]}
+
+    monkeypatch.setattr(documents, "web_parse_file", parse)
+    parents = [{"url": f"https://example.org/{r}", "requirements": [r]} for r in ("revenue", "profit")]
+    result = documents._fetch_documents(
+        parents, lang="en", max_rows=10, structured_file_budget=1, deadline=time.monotonic() + 5,
+        fetch_fn=lambda doc, **kw: {"url": doc["url"], "downloads": [url]},
+    )
+    assert calls == [url]
+    assert sorted(result[-1]["requirements"]) == ["profit", "revenue"]
+    assert all(len(doc["requirements"]) == 1 for doc in result[:-1])
+
+
+def test_research_identity_keeps_document_parameters():
+    base = "https://example.org/report?"
+    assert models._url_identity(base + "ref=1") != models._url_identity(base + "ref=2")
+    assert models._url_identity(base + "id=A") != models._url_identity(base + "id=a")
+    assert models._url_identity(base + "ref=1") == models._url_identity(base + "ref=1&utm_source=test")

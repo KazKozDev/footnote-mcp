@@ -54,4 +54,8 @@ breaker and remembers blocked URLs for the configured timeout.
 The server deletes entries older than `FOOTNOTE_CACHE_MAX_AGE_DAYS` (default `30`, `0` keeps
 them) when it starts and once a day after that.
 
+Page reads, file parses and table extractions are reused independently for
+`FOOTNOTE_SOURCE_CACHE_TTL` seconds (default `86400`, or 24 hours). Set it to `0` to
+disable reuse. Saved pages remain available as dated MCP resources until cleanup.
+
 Override the cache location with `FOOTNOTE_SOURCE_CACHE=/path/to/cache footnote-mcp`.

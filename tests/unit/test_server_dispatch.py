@@ -98,7 +98,7 @@ def test_the_web_completes_a_source_that_has_little(monkeypatch):
 
     result = source_api.papers_search("quantum error correction").model_dump()
 
-    assert [row["title"] for row in result["results"]] == [*ON_TOPIC, "Botany"]
+    assert [row["title"] for row in result["results"]] == list(ON_TOPIC)
     assert result["provider_status"] == {"crossref": "1 results, few on the query", "ddg": "3 results"}
     assert result["next_step"] == ""
 

@@ -1,11 +1,26 @@
 from __future__ import annotations
 
+from collections import Counter
 
-def _normalize_url(url):
-    url = url.split("?")[0].split("#")[0]
-    url = url.replace("https://", "").replace("http://", "")
-    url = url.replace("www.", "")
-    return url.rstrip("/").lower()
+from footnote_mcp.infrastructure.rate_limit import domain_of
+from footnote_mcp.infrastructure.urls import document_key as _normalize_url
+
+# Every further page of a site is worth this share of the one before it.
+_SAME_SITE_DECAY = 0.5
+
+
+def _spread_sites(ranked):
+    """Lower the further pages of each site, so that one site cannot fill the results.
+
+    Nothing is dropped: when a single site has the answers, their order stays the same.
+    """
+    seen = Counter()
+    spread = []
+    for entry in ranked:
+        site = domain_of(entry["url"]).removeprefix("www.")
+        spread.append({**entry, "score": entry["score"] * _SAME_SITE_DECAY ** seen[site]})
+        seen[site] += 1
+    return sorted(spread, key=lambda entry: entry["score"], reverse=True)
 
 
 def _merge_engine_results(engine_results, num=20):
@@ -49,7 +64,7 @@ def _merge_engine_results(engine_results, num=20):
         if overlap > 0:
             entry["score"] *= 1.0 + 0.3 * overlap
 
-    ranked = sorted(merged.values(), key=lambda x: x["score"], reverse=True)
+    ranked = _spread_sites(sorted(merged.values(), key=lambda x: x["score"], reverse=True))
     output = []
     for entry in ranked[:num]:
         item = {

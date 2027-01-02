@@ -6,6 +6,7 @@ import time
 
 from curl_cffi import requests as http
 
+from footnote_mcp.extraction.formats import binary_document
 from footnote_mcp.infrastructure import http_cache
 from footnote_mcp.infrastructure.logging import log
 from footnote_mcp.infrastructure.rate_limit import (
@@ -125,7 +126,7 @@ def _get(url, lang="en", cookies=None, max_retries=2, timeout: float = 15, extra
     raise last_err or RuntimeError(f"no response for {url}")
 
 
-def fetch_page(url, lang="en"):
+def fetch_page(url, lang="en", *, allow_files=False):
     """Fetch a single page → return (url, raw_html, publish_date, error).
 
     Sends the stored validators for this URL, so an unchanged page comes back as a
@@ -139,14 +140,24 @@ def fetch_page(url, lang="en"):
         resp = _get(url, lang, timeout=core.FETCH_TIMEOUT, max_retries=1, extra_headers=validators or None)
         if resp.status_code == 304:
             cached = http_cache.load(url)
-            if cached:
+            if cached and not (allow_files and cached.lstrip().startswith("%PDF-")):
                 return (url, cached, _extract_publish_date(cached), None)
             # Unchanged against a copy we no longer hold: ask again in full.
             resp = _get(url, lang, timeout=core.FETCH_TIMEOUT, max_retries=1)
         if resp.status_code == 200:
+            if allow_files:
+                final_url = str(getattr(resp, "url", None) or url)
+                document = binary_document(final_url, resp)
+                if document:
+                    return final_url, document, None, None
             http_cache.store(url, resp)
             pub_date = _extract_publish_date(resp.text)
             return (url, resp.text, pub_date, None)
         return (url, None, None, f"HTTP {resp.status_code}")
     except Exception as exc:
         return (url, None, None, str(exc))
+
+
+def fetch_document(url, lang="en"):
+    """Like fetch_page, preserving binary responses for the file parser."""
+    return fetch_page(url, lang, allow_files=True)

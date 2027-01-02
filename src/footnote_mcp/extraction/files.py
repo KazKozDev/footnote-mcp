@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
-from urllib.parse import urlparse
+import re
 
 from bs4 import BeautifulSoup
 
+from footnote_mcp.extraction.formats import _BINARY_FORMATS, _detect_format
 from footnote_mcp.extraction.pdf import _parse_pdf_bytes, _remaining_timeout
 from footnote_mcp.extraction.tables import (
     _download_links,
@@ -18,6 +18,8 @@ from footnote_mcp.extraction.tables import (
 )
 from footnote_mcp.infrastructure.cache import _read_cache, _write_cache
 from footnote_mcp.infrastructure.fetch import _get
+
+_SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[^\W\d_])")
 
 
 def _fetch_bytes(
@@ -39,8 +41,9 @@ def web_parse_file(
     url: str, lang: str = "en", max_rows: int = 200, use_cache: bool = True,
     deadline: float | None = None, timeout: float = 35.0,
 ) -> dict:
+    options = [2, lang, max_rows]
     cached = _read_cache(url) if use_cache else None
-    if cached and cached.get("parsed_file"):
+    if cached and cached.get("parsed_file") and cached.get("parse_options") == options:
         return {"url": url, "cached": True, **cached["parsed_file"]}
 
     if deadline is None:
@@ -51,33 +54,9 @@ def web_parse_file(
         return {"url": url, "error": error or "Download failed", "content_type": content_type}
 
     result = _parse_document(url, data, content_type, lang, max_rows, deadline)
-    _write_cache(url, {"parsed_file": result})
+    if "error" not in result:
+        _write_cache(url, {"parsed_file": result, "parse_options": options})
     return result
-
-
-def _detect_format(url: str, data: bytes, content_type: str) -> str:
-    mime = content_type.lower().split(";")[0].strip()
-    prefix = data[:512].removeprefix(b"\xef\xbb\xbf").lstrip().lower()
-    if prefix.startswith(b"%pdf-"):
-        return "pdf"
-    if mime in {"text/html", "application/xhtml+xml"} or prefix.startswith((b"<!doctype html", b"<html", b"<table")):
-        return "html"
-    if "json" in mime or prefix.startswith((b"{", b"[")):
-        return "json"
-    if "csv" in mime or "tab-separated-values" in mime:
-        return "csv"
-    if "spreadsheet" in mime:
-        return "xlsx"
-    if "pdf" in mime:
-        return "pdf"
-    suffix = Path(urlparse(url).path).suffix.lower().lstrip(".")
-    if suffix in {"xls", "xlsx", "pdf", "csv", "tsv", "json", "html", "htm"}:
-        return {"tsv": "csv", "htm": "html"}.get(suffix, suffix)
-    if "excel" in mime or data.startswith(b"\xd0\xcf\x11\xe0"):
-        return "xls"
-    if data.startswith(b"PK") and b"xl/" in data:
-        return "xlsx"
-    return "unknown"
 
 
 def _parse_document(
@@ -104,12 +83,37 @@ def _parse_document(
     return {"url": url, "file_type": file_type, "content_type": content_type, **parsed}
 
 
+def is_binary_file(url: str, body: str) -> bool:
+    """Whether a downloaded body, already decoded as text, is a file and not a page."""
+    head = body[:512]
+    # The address alone proves nothing: a page may be served at "report.xls".
+    if not head.startswith("%PDF-") and "\x00" not in head and "\ufffd" not in head:
+        return False
+    return _detect_format(url, head.encode("utf-8", errors="replace"), "") in _BINARY_FORMATS
+
+
+def file_text(parsed: dict) -> str:
+    """The text of a parsed file, one sentence or one table row on a line.
+
+    The lines of a PDF break wherever its layout did, in the middle of sentences too.
+    """
+    lines = []
+    for page in parsed.get("pages") or []:
+        text = " ".join(str(page.get("text") or "").split())
+        lines.extend(_SENTENCE_END.split(text))
+    if not lines:
+        for table in parsed.get("tables") or []:
+            lines.append(" | ".join(str(column) for column in table.get("columns") or []))
+            lines.extend(" | ".join(str(value) for value in row.values()) for row in table.get("rows") or [])
+    return "\n".join(line for line in lines if line.strip())
+
+
 def web_extract(
     url: str, format: str = "auto", lang: str = "en", max_rows: int = 200,
     max_tables: int = 8, max_links: int = 50, use_cache: bool = True,
 ) -> dict:
     """Fetch once and parse the response, including extensionless URLs."""
-    options = [format, lang, max_rows, max_tables, max_links]
+    options = [2, format, lang, max_rows, max_tables, max_links]
     if use_cache:
         cached = (_read_cache(url) or {}).get("web_extract")
         if cached and cached.get("options") == options:

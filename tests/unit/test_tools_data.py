@@ -485,3 +485,38 @@ def test_rowspans_stay_in_their_own_table_and_group(body):
     result = _table_to_rows(table)
     assert result["columns"] == ["Name", "Value"]
     assert result["rows"] == [{"Name": "a", "Value": "1"}, {"Name": "b", "Value": "2"}]
+
+
+def test_csv_repeated_and_empty_headers_preserve_every_cell():
+    table = tables._parse_csv_bytes(b"city,sales,sales,sales_2,,\nMadrid,10,20,30,40,50\n", 10)["tables"][0]
+    assert len(set(table["columns"])) == 6
+    assert list(table["rows"][0].values()) == ["Madrid", "10", "20", "30", "40", "50"]
+    assert table["rows"][0]["sales_2"] == "30"
+
+
+def test_source_cache_expires_each_result_independently(monkeypatch, tmp_path):
+    import time
+
+    _patch_cache_dir(monkeypatch, tmp_path)
+    monkeypatch.setenv("FOOTNOTE_SOURCE_CACHE_TTL", "60")
+    now = time.time()
+    monkeypatch.setattr(time, "time", lambda: now)
+    url = "https://example.org/daily"
+    cache._write_cache(url, {"web_read": {"text": "old"}})
+    now += 45
+    cache._write_cache(url, {"web_extract": {"result": "new"}})
+    now += 15
+    saved = cache._read_cache(url)
+    assert saved and "web_read" not in saved and saved["web_extract"]["result"] == "new"
+    now += 45
+    assert cache._read_cache(url) is None
+    monkeypatch.setenv("FOOTNOTE_SOURCE_CACHE_TTL", "0")
+    cache._write_cache(url, {"web_read": {"text": "disabled"}})
+    assert cache._read_cache(url) is None
+
+
+def test_old_source_cache_without_field_timestamps_is_refetched(monkeypatch, tmp_path):
+    _patch_cache_dir(monkeypatch, tmp_path)
+    url = "https://example.org/old"
+    cache._cache_path(url).write_text(json.dumps({"cached_at": "2020-01-01", "web_read": {"text": "old"}}))
+    assert cache._read_cache(url) is None

@@ -6,7 +6,10 @@ import hashlib
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
-from urllib.parse import urlparse
+
+from footnote_mcp.infrastructure.urls import document_key
+
+_url_identity = document_key
 
 JSONCall = Callable[[list[dict[str, str]]], dict[str, Any]]
 DiscoverCall = Callable[..., tuple[list[dict], list[str], dict[str, str]]]
@@ -91,13 +94,6 @@ _SUPPORTING_STEP = re.compile(
 
 def _norm(value: Any) -> str:
     return re.sub(r"[^\w]+", " ", str(value or "").casefold()).strip()
-
-
-def _url_identity(url: str) -> str:
-    parsed = urlparse(url)
-    host = (parsed.hostname or "").lower().removeprefix("www.")
-    path = parsed.path.rstrip("/") or "/"
-    return f"{host}{path}".lower()
 
 
 def _stable_id(prefix: str, *parts: Any) -> str:

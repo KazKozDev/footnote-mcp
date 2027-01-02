@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse
 from bs4 import BeautifulSoup
 
 from footnote_mcp import config as core
-from footnote_mcp.extraction.files import web_parse_file
+from footnote_mcp.extraction.files import _parse_document, web_parse_file
 from footnote_mcp.extraction.html import (
     chunk_text,
     extract_content,
@@ -21,7 +21,7 @@ from footnote_mcp.extraction.html import (
 )
 from footnote_mcp.extraction.tables import _table_to_rows
 from footnote_mcp.infrastructure.browser import fetch as scrape_fetch
-from footnote_mcp.infrastructure.fetch import fetch_page
+from footnote_mcp.infrastructure.fetch import fetch_document as fetch_page
 from footnote_mcp.research.models import (
     _DOWNLOAD_HINTS,
     _ENUMERATION_CUE,
@@ -29,6 +29,7 @@ from footnote_mcp.research.models import (
     FetchCall,
     ResearchRequirement,
     _norm,
+    _url_identity,
 )
 from footnote_mcp.research.ranking import rerank_chunks
 
@@ -160,26 +161,31 @@ def fetch_research_document(
     """Fetch text plus structured tables/files while preserving provenance."""
     url = str(document.get("url") or "")
     title = str(document.get("title") or url)
-    path = urlparse(url).path.lower()
-    if path.endswith(_FILE_EXTENSIONS):
+    file_url = urlparse(url).path.lower().endswith(_FILE_EXTENSIONS)
+    scraped = {} if file_url else scrape_fetch(url, lang=lang, http_fn=fetch_page)
+    fetched_url = scraped.get("final_url") or url
+    binary = scraped.get("file")
+    if binary or file_url:
         try:
-            parsed = web_parse_file(url, lang=lang, max_rows=max_rows, deadline=deadline, timeout=timeout or 35.0)
+            if binary:
+                parsed = _parse_document(fetched_url, binary.data, binary.content_type, lang, max_rows, deadline)
+            else:
+                parsed = web_parse_file(url, lang=lang, max_rows=max_rows, deadline=deadline, timeout=timeout or 35.0)
         except Exception as exc:
             parsed = {"url": url, "error": f"file parser failed: {exc}"}
-        chunks, row_count = _parsed_file_chunks(parsed, url)
+        chunks, row_count = _parsed_file_chunks(parsed, fetched_url)
         return {
-            "url": url,
+            "url": fetched_url,
             "title": title,
             "success": bool(chunks),
             "text": "\n\n".join(item["text"] for item in chunks),
+            "structured_file": True,
             "structured_chunks": chunks,
             "structured_rows": row_count,
             "downloads": [],
             **({"error": parsed.get("error")} if parsed.get("error") else {}),
         }
 
-    scraped = scrape_fetch(url, lang=lang, http_fn=fetch_page)
-    fetched_url = scraped.get("final_url") or url
     html = scraped.get("html")
     pub_date = scraped.get("pub_date")
     error = scraped.get("error")
@@ -272,10 +278,21 @@ def _fetch_documents(
     download_jobs.sort(key=lambda item: (-item[0], item[1].get("url", "")))
 
     chosen: dict[str, tuple[dict, dict]] = {}
+    selected_urls: dict[str, str] = {}
+    download_requirements: dict[str, set[str]] = {}
     for _score, candidate, result in download_jobs:
         download_url = str(candidate.get("url") or "")
-        if download_url and len(chosen) < structured_file_budget:
-            chosen.setdefault(download_url, (candidate, result))
+        if not download_url:
+            continue
+        identity = _url_identity(download_url)
+        if identity not in selected_urls:
+            if len(chosen) >= structured_file_budget:
+                continue
+            chosen[download_url] = (candidate, result)
+            selected_urls[identity] = download_url
+            download_requirements[download_url] = set()
+        # A full file budget still permits more questions about an already selected file.
+        download_requirements[selected_urls[identity]].update(result.get("requirements") or [])
     remaining = deadline - time.monotonic()
     if not chosen or remaining <= 0:
         return fetched
@@ -308,7 +325,7 @@ def _fetch_documents(
             "text": "\n\n".join(item["text"] for item in chunks),
             "structured_chunks": chunks,
             "structured_rows": row_count,
-            "requirements": list(result.get("requirements") or []),
+            "requirements": sorted(download_requirements[download_url]),
             "parent_url": result.get("url"),
             **({"error": parsed.get("error")} if parsed.get("error") else {}),
         })
@@ -330,7 +347,7 @@ def _rank_chunks_for_requirements(
         structured_items = document.get("structured_chunks") or []
         path = urlparse(str(document.get("url") or "")).path.lower()
         structured_file = bool(structured_items) and (
-            bool(document.get("parent_url")) or path.endswith(_FILE_EXTENSIONS)
+            document.get("structured_file") or document.get("parent_url") or path.endswith(_FILE_EXTENSIONS)
         )
         # File fetchers expose text as a join of the same addressable rows/pages.
         # Do not duplicate that content through the generic chunker.
@@ -373,20 +390,24 @@ def _rank_chunks_for_requirements(
         if deadline is not None and time.monotonic() >= deadline:
             ranked[requirement.id] = []
             continue
-        eligible = [chunk for chunk in all_chunks if requirement.id in chunk.get("requirements", [])]
+        eligible = []
         query_terms = set(_norm(requirement.text).split())
-        for chunk in eligible:
-            text_terms = set(_norm(" ".join([
-                str(chunk.get("text") or ""), str(chunk.get("context_text") or ""),
-                str(chunk.get("source_title") or ""),
-            ])).split())
-            chunk["lexical_requirement_score"] = len(query_terms & text_terms) / max(1, len(query_terms))
+        for chunk in all_chunks:
+            if requirement.id not in chunk["requirements"]:
+                continue
+            # A title is shared by every page. Prefer matches in the passage itself,
+            # then its local context (e.g. table headers), then the document title.
+            body = query_terms & set(_norm(chunk["text"]).split())
+            context = (query_terms - body) & set(_norm(chunk["context_text"]).split())
+            title = (query_terms - body - context) & set(_norm(chunk["source_title"]).split())
+            score = (len(body) + 0.5 * len(context) + 0.25 * len(title)) / max(1, len(query_terms))
+            eligible.append({**chunk, "lexical_requirement_score": score})
         # Structured files can contribute thousands of rows. A cheap requirement-specific
         # pass bounds semantic reranking without reintroducing a fixed final chunk cap.
         prefilter_limit = max(top_k * 8, 120)
         eligible = sorted(
             eligible,
-            key=lambda item: (-float(item.get("lexical_requirement_score") or 0.0), item.get("segment_id", "")),
+            key=lambda item: (-item["lexical_requirement_score"], item["source_idx"], item["chunk_idx"]),
         )[:prefilter_limit]
         remaining = deadline - time.monotonic() if deadline is not None else None
         if len(eligible) > 64 or (remaining is not None and remaining < 5.0):

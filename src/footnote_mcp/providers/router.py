@@ -131,12 +131,9 @@ def has_few_matches(query: str, results: list[dict]) -> bool:
 
 
 def complete_with(query: str, own: list[dict], extra: list[dict], num: int) -> list[dict]:
-    """One source's rows on the query, then the extra rows, then the source's remaining rows."""
-    ranked = [
-        *(row for row in own if _covers_query(query, row)),
-        *extra,
-        *(row for row in own if not _covers_query(query, row)),
-    ]
+    """Prefer the original source among matches of comparable relevance."""
+    candidates = own + extra
+    ranked = [row for row in candidates if _covers_query(query, row)] or candidates
     unique: dict[str, dict] = {}
     for row in ranked:
         unique.setdefault(_normalize_url(str(row.get("url") or "")), row)
@@ -255,6 +252,17 @@ def search(query, num=20, lang="en", debug=False, provider="auto", freshness="")
     return search_with_status(query, num, lang, debug, provider, freshness)[0]
 
 
+def _rank_results(query, combined, num):
+    """Keep partial matches only when no provider covers the query."""
+    if set(combined) == {"news"}:
+        return _merge_engine_results(combined, num=num)
+    strong = {
+        engine: [row for row in rows if _covers_query(query, row)]
+        for engine, rows in combined.items()
+    }
+    return _merge_engine_results(strong if any(strong.values()) else combined, num=num)
+
+
 def _explicit_status(name: str, results: list) -> dict[str, str]:
     resting = _cooldown_remaining(name)
     if results:
@@ -279,7 +287,7 @@ def search_with_status(
             results = _direct_providers()[name](query, num=num, lang=lang, **dated)
             if results:
                 log.info("[SEARCH] provider=%s -> %s results", name, len(results))
-                return _merge_engine_results({name: results}, num=num), _explicit_status(name, results)
+                return _rank_results(query, {name: results}, num), _explicit_status(name, results)
             log.info("[SEARCH] provider=%s returned 0 results, trying next", name)
         except ProviderRefusedError as exc:
             return [], {name: str(exc)}
@@ -333,4 +341,4 @@ def search_with_status(
     counts = ", ".join(f"{name.title()}: {len(results)}" for name, results in combined.items())
     log.info("[MERGE] %s; merging", counts)
     metered = {name: f"{len(results)} results" for name, results in combined.items() if name not in status}
-    return _merge_engine_results(combined, num=num), {**status, **metered}
+    return _rank_results(query, combined, num), {**status, **metered}

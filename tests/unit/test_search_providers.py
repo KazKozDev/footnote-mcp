@@ -426,13 +426,13 @@ def test_every_provider_uses_the_same_relevance_contract(engine):
 
 def test_source_deduplication_keeps_one_row_and_best_text():
     rows = [
-        {"title": "Alpha", "url": "https://example.com/a?ref=one", "snippet": "short"},
+        {"title": "Alpha", "url": "https://example.com/a?utm_source=one", "snippet": "short"},
         {"title": "Alpha result", "url": "http://www.example.com/a#section", "snippet": "a much longer snippet"},
     ]
     out = common._prepare_source_results("Alpha", rows, "test")
     assert out == [{
         "title": "Alpha result",
-        "url": "https://example.com/a?ref=one",
+        "url": "https://example.com/a?utm_source=one",
         "snippet": "a much longer snippet",
     }]
 
@@ -442,6 +442,21 @@ def test_duplicate_rows_from_one_engine_do_not_add_rank_votes():
     out = merge._merge_engine_results({"ddg": [duplicate, duplicate]}, num=5)
     assert out[0]["score"] == 1.0
     assert out[0]["engines"] == ["ddg"]
+
+
+def _site_rows(site, count):
+    return [{"title": "Alpha", "url": f"https://{site}/{n}", "snippet": "Alpha"} for n in range(count)]
+
+
+def test_one_site_does_not_fill_the_results():
+    out = merge._merge_engine_results({"ddg": [*_site_rows("a.example", 9), *_site_rows("b.example", 1)]}, num=3)
+    assert "https://b.example/0" in [row["url"] for row in out]
+
+
+def test_pages_of_a_single_site_keep_their_order():
+    rows = _site_rows("a.example", 5)
+    out = merge._merge_engine_results({"ddg": rows}, num=5)
+    assert [row["url"] for row in out] == [row["url"] for row in rows]
 
 
 # ── search() routing + fallback ──
@@ -662,6 +677,7 @@ def test_on_topic_noise_does_not_count_as_a_strong_free_result(monkeypatch):
 
     assert charged == ["tavily"]
     assert any("t.example" in item["url"] for item in out)
+    assert all("w.example" not in item["url"] for item in out)
 
 
 def test_results_that_cover_the_query_keep_the_metered_provider_unused(monkeypatch):
@@ -1048,3 +1064,23 @@ def test_news_keeps_articles_that_share_no_word_with_the_query(monkeypatch):
 
 def test_a_provider_without_dates_says_so_instead_of_failing():
     assert search.search_with_status("q", provider="wiby", freshness="week") == ([], {"wiby": "cannot filter by date"})
+
+
+def test_distinct_documents_survive_source_deduplication_and_merge():
+    base = "https://example.org/report?"
+    rows = [{"url": base + query, "title": "Report", "snippet": ""} for query in (
+        "id=1", "id=2", "id=A", "id=a", "id=1&utm_source=feed#page=3",
+    )]
+    prepared = common._prepare_source_results("Report", rows, "ddg")
+    assert [r["url"] for r in prepared] == [r["url"] for r in rows[:4]]
+    merged = merge._merge_engine_results({"ddg": prepared, "brave": [rows[-1]]})
+    assert len(merged) == 4
+    assert merged[0]["engines"] == ["brave", "ddg"]
+    assert merge._normalize_url(base + "id=1&lang=en") == merge._normalize_url(base + "lang=en&id=1")
+
+
+def test_ref_can_identify_a_document():
+    rows = [{"title": "Report", "url": f"https://example.org/view?ref={ref}", "snippet": ""}
+            for ref in ("1", "2", "1&utm_source=test")]
+    assert common._prepare_source_results("Report", rows, "ddg") == rows[:2]
+    assert len(merge._merge_engine_results({"ddg": rows})) == 2
