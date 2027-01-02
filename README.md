@@ -1,10 +1,20 @@
 # Footnote MCP
 
-**Free web search and deep research for AI agents. No API key required.**
+**Free MCP server that gives AI agents web search, deep research and claim checks. No API key.**
 
-> **How many attention heads did the original Transformer use?**<br>
-> **Eight.** “In this work we employ h = 8 parallel attention layers, or heads.”<br>
-> [Attention Is All You Need · PDF](https://arxiv.org/pdf/1706.03762)
+Say your agent is about to write that the Eiffel Tower was built from 1884 to 1889. It uses Footnote to find and read [a source](https://en.wikipedia.org/wiki/Eiffel_Tower), then passes the claim and this excerpt to `verify_claim`.
+
+> …designed and built the tower from 1887 to 1889.
+
+Footnote answers (shortened):
+
+```text
+status: unsupported
+reason: numbers missing from source: ['1884']
+needs_review: true
+```
+
+The excerpt does not back the claim, so the agent should reread the source before answering.
 
 <!-- mcp-name: io.github.KazKozDev/footnote-mcp -->
 
@@ -33,7 +43,15 @@ Add this entry to your client's MCP configuration (`.cursor/mcp.json` for Cursor
 ```
 </details>
 
-Restart your client and ask your agent to use Footnote for the question above. You should get the answer and a link to the paper.
+Restart your client and ask your agent:
+
+```text
+Use Footnote to check whether the Eiffel Tower was built from 1884 to 1889. Link the source.
+```
+
+You should see the correct dates, 1887 to 1889, and a link to the page they came from.
+
+Some pages need JavaScript. To read them, install Chromium once with `uvx --from footnote-mcp playwright install chromium`.
 
 ## How it works
 
@@ -59,21 +77,19 @@ Search multiple engines → read web pages and PDFs → compare passages → che
 | `locate_claim_span` | Finds the matching passage and its character offsets |
 </details>
 
-<details><summary>Configuration and privacy</summary>
-
-Search providers receive your queries. Claim checks run locally by default. See [setup and privacy](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/setup.md) for provider controls, private network access, caching and Chromium.
-</details>
-
 ## Limitations
 
+- The default claim check compares words, not meaning. It can mark “Inflation is rising” as supported by “inflation is no longer rising”. Read the passage before citing it.
+- That check passed 15 of [18 test cases](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md). You can use [a model as the judge](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/tools.md#check-evidence) instead.
 - Search engines can rate-limit requests. Wait before retrying.
-- Deep search returns source passages. Check the original before citing a claim.
-- The default check passed 15 of [18 cases](https://github.com/KazKozDev/footnote-mcp/blob/main/benchmarks/REPORT.md), missing both negations and a paraphrase.
 
-<details><summary>Development and tests</summary>
+## Privacy and settings
+
+Search providers receive your queries, and Exa may store them. Set `FOOTNOTE_EXA_SEARCH=0` to turn Exa off. Claim checks run locally by default, and Footnote sends no telemetry. See [all settings](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/setup.md#configuration).
+
+## Development
 
 Follow [Contributing](https://github.com/KazKozDev/footnote-mcp/blob/main/CONTRIBUTING.md) to install development dependencies and Chromium. Run `python -m pytest -q` for offline tests. Report vulnerabilities [privately](https://github.com/KazKozDev/footnote-mcp/blob/main/SECURITY.md).
-</details>
 
 ---
 
