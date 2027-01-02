@@ -2,17 +2,48 @@
 
 **Free web search and deep research for AI agents. No API key required.**
 
-Claude, Cursor and other MCP clients can use Footnote to search multiple engines, read web pages and PDFs, and compare sources. Footnote returns relevant passages with links to the originals.
+Claude Code, Cursor, Codex and other MCP clients can use Footnote to search multiple engines, read web pages and PDFs, and compare sources. Footnote returns relevant passages with links to the originals.
 
 <!-- mcp-name: io.github.KazKozDev/footnote-mcp -->
 
 ## Quick start
 
-With Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed, add Footnote to your MCP client.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.11 or newer. Choose your client below.
+
+### Claude Code
+
+Run this in your project directory.
+
+```bash
+claude mcp add footnote -- uvx footnote-mcp
+```
+
+### Cursor
+
+**[Add Footnote to Cursor](https://cursor.com/install-mcp?name=footnote&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJmb290bm90ZS1tY3AiXX0%3D)** and confirm the installation. For manual setup, use the JSON below in `.cursor/mcp.json`.
+
+### Codex
+
+```bash
+codex mcp add footnote -- uvx footnote-mcp
+```
+
+### Other MCP clients
+
+If your client uses `mcpServers`, add this entry to its configuration.
 
 ```json
-{"mcpServers": {"footnote": {"command": "uvx", "args": ["footnote-mcp"]}}}
+{
+  "mcpServers": {
+    "footnote": {
+      "command": "uvx",
+      "args": ["footnote-mcp"]
+    }
+  }
+}
 ```
+
+### Try a search
 
 Restart the client and try a research question.
 
@@ -20,7 +51,7 @@ Restart the client and try a research question.
 
 You should get a short explanation, a passage from the abstract and a link to the original paper.
 
-See [setup and demo](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/setup.md) for Claude Code, one-click Cursor installation, pip and Chromium for JavaScript pages.
+See [setup and demo](https://github.com/KazKozDev/footnote-mcp/blob/main/docs/setup.md) for pip installation and Chromium support for JavaScript pages.
 
 ## How it works
 
